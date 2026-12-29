@@ -238,6 +238,8 @@ struct Swatch { name: string, color: color }
 export component HueBar inherits VerticalLayout {
     in property <color> color;
     callback picked(color);
+    property <length> swatch: min(26px, (self.width - 7 * 7px) / 8);
+    min-width: 0px;
     spacing: 12px;
 
     HorizontalLayout {
@@ -253,9 +255,9 @@ export component HueBar inherits VerticalLayout {
             { name: "Purple", color: #8b5cff },
             { name: "White", color: #ffffff },
         ]: Clickable {
-            width: 26px;
-            height: 26px;
-            border-radius: 13px;
+            width: root.swatch;
+            height: root.swatch;
+            border-radius: root.swatch / 2;
             background: s.color;
             border-width: root.color == s.color || self.has-focus ? 3px : 0px;
             border-color: s.color == #ffffff ? #6b7285 : #ffffff;
