@@ -28,6 +28,14 @@ export global ColorCodes {
     pure callback read(string) -> color;
 }
 
+global Wheel {
+    out property <length> notch: 60px;
+    // Whole notches in this distance, as touchpads scroll in tiny bits.
+    public pure function steps(distance: length) -> int {
+        return distance < 0px ? ceil(distance / notch) : floor(distance / notch);
+    }
+}
+
 // Anything that can be clicked, or pressed with Enter or Space.
 export component Clickable inherits Rectangle {
     in property <string> label;
@@ -292,6 +300,15 @@ export component HueBar inherits VerticalLayout {
             mouse-cursor: pointer;
             function pick() { root.picked(hsv(clamp(self.mouse-x / self.width, 0, 0.999) * 360, 1, 1)); }
             pointer-event(e) => { if e.kind == PointerEventKind.down { pick(); } }
+            property <length> scrolled;
+            scroll-event(e) => {
+                if e.delta-y == 0 { return reject; }
+                self.scrolled += e.delta-y;
+                let steps = Wheel.steps(self.scrolled);
+                self.scrolled -= steps * Wheel.notch;
+                if steps != 0 { step(steps * 5); }
+                accept
+            }
             moved => { pick(); }
         }
     }
@@ -360,6 +377,15 @@ export component Track inherits Rectangle {
         mouse-cursor: pointer;
         function pick() { root.picked(clamp(self.mouse-x / self.width, 0, 1)); }
         pointer-event(e) => { if e.kind == PointerEventKind.down { focus.focus(); pick(); } }
+        property <length> scrolled;
+        scroll-event(e) => {
+            if e.delta-y == 0 { return reject; }
+            self.scrolled += e.delta-y;
+            let steps = Wheel.steps(self.scrolled);
+            self.scrolled -= steps * Wheel.notch;
+            if steps != 0 { root.step(steps); }
+            accept
+        }
         moved => { pick(); }
     }
 }

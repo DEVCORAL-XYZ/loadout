@@ -857,6 +857,7 @@ mod tests {
     use super::*;
     use crate::hidpp::{Battery, EqualizerInfo};
     use i_slint_backend_testing::{ElementHandle, init_no_event_loop, mock_elapsed_time};
+    use slint::platform::WindowEvent;
     use std::time::Duration;
 
     const KEYBOARD: &str = "Fake Keyboard";
@@ -1021,6 +1022,30 @@ mod tests {
         ] {
             assert_eq!(parse_color(wrong), None, "{wrong}");
         }
+    }
+
+    #[test]
+    fn the_wheel_moves_a_slider_one_step_per_notch() {
+        let window = Window::open();
+        window.press("800");
+        let slider = window.find("Mouse DPI").unwrap();
+        let (place, size) = (slider.absolute_position(), slider.size());
+        let position = slint::LogicalPosition::new(place.x + 40.0, place.y + size.height / 2.0);
+        let scroll = |delta_y| {
+            window
+                .app
+                .window()
+                .dispatch_event(WindowEvent::PointerScrolled {
+                    position,
+                    delta_x: 0.0,
+                    delta_y,
+                });
+            mock_elapsed_time(Duration::from_millis(1));
+        };
+        scroll(60.0);
+        assert_eq!(window.profile().dpi, Some(850));
+        (0..6).for_each(|_| scroll(-20.0)); // as a touchpad does it
+        assert_eq!(window.profile().dpi, Some(750));
     }
 
     #[test]
