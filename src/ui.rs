@@ -67,10 +67,28 @@ pub fn publisher(app: &App) -> impl Fn(Snapshot) + Send + 'static {
     }
 }
 
+/// Looks for installed games without holding up the window.
+fn load_library(app: &App) {
+    let window = app.as_weak();
+    std::thread::spawn(move || {
+        let library = games::installed();
+        let _ = window.upgrade_in_event_loop(move |app| {
+            STATE.with(|state| {
+                if let Some(state) = state.get() {
+                    state.set_library(&app, library);
+                }
+            });
+        });
+    });
+}
+
 pub struct State {
     config: RefCell<Config>,
     profiles: Rc<VecModel<UiProfile>>,
-    library: Vec<Game>,
+    /// `None` until the first look for installed games is done.
+    library: RefCell<Option<Vec<Game>>>,
+    /// What's typed in the game picker.
+    search: RefCell<String>,
     engine: OnceCell<Sender<Msg>>,
     gear: RefCell<Vec<GearInfo>>,
     /// Updated in place, so a band being dragged isn't replaced under the pointer.
@@ -82,7 +100,8 @@ impl State {
         let state = Rc::new(State {
             profiles: Rc::new(config.profiles.iter().map(UiProfile::from).collect()),
             config: RefCell::new(config),
-            library: games::installed(),
+            library: RefCell::default(),
+            search: RefCell::default(),
             engine: OnceCell::new(),
             gear: RefCell::default(),
             equalizer: Rc::default(),
@@ -95,6 +114,7 @@ impl State {
         app.set_profiles(state.profiles.clone().into());
         app.invoke_reset_name();
         connect_callbacks(app, &state);
+        load_library(app);
         state.sync(app);
         state
     }
@@ -168,15 +188,35 @@ impl State {
 
     // ---- Games ----
 
+    fn open_library(&self, app: &App) {
+        self.search_library(app, "");
+        load_library(app); // something may have been installed since
+    }
+
     fn search_library(&self, app: &App, text: &str) {
         let text = text.to_lowercase();
+        let library = self.library.borrow();
         let matches = |game: &&Game| game.name.to_lowercase().contains(&text);
-        app.set_library(names(self.library.iter().filter(matches)));
+        let found = names(library.iter().flatten().filter(matches));
+        app.set_library(found);
+        app.set_library_loading(library.is_none());
+        self.search.replace(text);
+    }
+
+    fn set_library(&self, app: &App, library: Vec<Game>) {
+        if self.library.borrow().as_ref() != Some(&library) {
+            self.library.replace(Some(library));
+            let text = self.search.borrow().clone();
+            self.search_library(app, &text);
+        }
     }
 
     fn add_game(&self, app: &App, name: &str) {
-        let installed = self.library.iter().find(|g| g.name == name).cloned();
-        let game = installed.unwrap_or_else(|| Game::from_program(name.trim()));
+        let library = self.library.borrow();
+        let installed = library.iter().flatten().find(|g| g.name == name);
+        let game = installed
+            .cloned()
+            .unwrap_or_else(|| Game::from_program(name.trim()));
         self.edit_profile(app, |p| {
             if !p.games.contains(&game) {
                 p.games.push(game);
@@ -378,6 +418,7 @@ fn connect_callbacks(app: &App, state: &Rc<State>) {
         state.edit_profile(app, |p| p.dpi = None);
     });
 
+    on!(on_open_library, |app, state| state.open_library(app));
     on!(on_search_library, |app, state, text| {
         state.search_library(app, &text);
     });

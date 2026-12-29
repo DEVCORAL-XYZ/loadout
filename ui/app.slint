@@ -193,6 +193,7 @@ export component App inherits Window {
     ];
     in property <[Gear]> gear: [];
     in property <[string]> library: [];
+    in property <bool> library-loading;
     in property <int> active: 0;
     in property <string> playing;
     in property <string> notice;
@@ -232,6 +233,7 @@ export component App inherits Window {
     callback reset-dpi();
     callback use-now();
     callback set-auto(bool);
+    callback open-library();
     callback search-library(string);
     callback add-game(string);
     callback remove-game(int);
@@ -668,7 +670,7 @@ export component App inherits Window {
                         }
                         if root.selected != 0: Button {
                             text: "Add game";
-                            clicked => { root.search-library(""); root.picking = true; }
+                            clicked => { root.open-library(); root.picking = true; }
                         }
                     }
                 }
@@ -734,7 +736,8 @@ export component App inherits Window {
                             clicked => { root.add-game(g); root.picking = false; }
                         }
                         if root.library.length == 0: Text {
-                            text: search.text == "" ? "No installed games found. Type the game's program name instead."
+                            text: root.library-loading ? "Looking for your games..."
+                                : search.text == "" ? "No installed games found. Type the game's program name instead."
                                 : "Not in your library. Add it by program name.";
                             color: Theme.text-dim;
                             wrap: word-wrap;
