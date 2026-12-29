@@ -18,6 +18,7 @@ files="
 644 media/icon/loadout-128.png share/icons/hicolor/128x128/apps/loadout.png
 644 media/icon/loadout-256.png share/icons/hicolor/256x256/apps/loadout.png
 644 LICENSE share/licenses/loadout/LICENSE
+644 ui/fonts/OFL.txt share/licenses/loadout/OFL.txt
 "
 
 echo "$files" | while read -r mode from to; do
