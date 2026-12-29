@@ -21,6 +21,13 @@ export global Effects {
     out property <int> ripple: 6;
 }
 
+// Colours as text, worked out in src/ui.rs.
+export global ColorCodes {
+    pure callback write(color) -> string;
+    pure callback is-valid(string) -> bool;
+    pure callback read(string) -> color;
+}
+
 // Anything that can be clicked, or pressed with Enter or Space.
 export component Clickable inherits Rectangle {
     in property <string> label;
@@ -174,12 +181,49 @@ export component Segments inherits Rectangle {
     }
 }
 
+export component Field inherits Rectangle {
+    in property <string> placeholder;
+    in-out property <string> text <=> input.text;
+    out property <bool> has-focus: input.has-focus;
+    in property <bool> read-only;
+    callback edited(string);
+    callback accepted(string);
+    callback cancelled;
+    public function focus-input() { input.focus(); }
+    public function copy-all() { input.select-all(); input.copy(); }
+    public function paste() { input.paste(); }
+    height: 40px;
+    border-radius: 10px;
+    background: #0b0c10;
+    border-width: 1px;
+    border-color: input.has-focus ? Theme.text-dim : #ffffff1c;
+    if input.text == "": Text {
+        x: 14px;
+        text: placeholder;
+        color: Theme.text-dim;
+    }
+    input := TextInput {
+        read-only: root.read-only;
+        x: 14px;
+        width: parent.width - 28px;
+        color: Theme.text;
+        vertical-alignment: center;
+        accessible-label: placeholder;
+        edited => { root.edited(self.text); }
+        accepted => { root.accepted(self.text); }
+        key-pressed(e) => {
+            if e.text == Key.Escape { root.cancelled(); return accept; }
+            reject
+        }
+    }
+}
+
 struct Swatch { name: string, color: color }
 
 export component HueBar inherits VerticalLayout {
     in property <color> color;
     callback picked(color);
-    spacing: 16px;
+    spacing: 12px;
 
     HorizontalLayout {
         spacing: 7px;
@@ -245,6 +289,17 @@ export component HueBar inherits VerticalLayout {
             moved => { pick(); }
         }
     }
+
+    code := Field {
+        height: 32px;
+        placeholder: "Colour code";
+        text: ColorCodes.write(root.color);
+        edited(t) => { if ColorCodes.is-valid(t) { root.picked(ColorCodes.read(t)); } }
+        accepted => { self.text = ColorCodes.write(root.color); }
+        changed has-focus => { if !self.has-focus { self.text = ColorCodes.write(root.color); } }
+    }
+
+    changed color => { if !code.has-focus { code.text = ColorCodes.write(root.color); } }
 }
 
 export component Track inherits Rectangle {
@@ -518,42 +573,6 @@ export component Fact inherits HorizontalLayout {
         text: value;
         color: Theme.text;
         font-weight: 600;
-    }
-}
-
-export component Field inherits Rectangle {
-    in property <string> placeholder;
-    in-out property <string> text <=> input.text;
-    in property <bool> read-only;
-    callback edited(string);
-    callback accepted(string);
-    callback cancelled;
-    public function focus-input() { input.focus(); }
-    public function copy-all() { input.select-all(); input.copy(); }
-    public function paste() { input.paste(); }
-    height: 40px;
-    border-radius: 10px;
-    background: #0b0c10;
-    border-width: 1px;
-    border-color: input.has-focus ? Theme.text-dim : #ffffff1c;
-    if input.text == "": Text {
-        x: 14px;
-        text: placeholder;
-        color: Theme.text-dim;
-    }
-    input := TextInput {
-        read-only: root.read-only;
-        x: 14px;
-        width: parent.width - 28px;
-        color: Theme.text;
-        vertical-alignment: center;
-        accessible-label: placeholder;
-        edited => { root.edited(self.text); }
-        accepted => { root.accepted(self.text); }
-        key-pressed(e) => {
-            if e.text == Key.Escape { root.cancelled(); return accept; }
-            reject
-        }
     }
 }
 

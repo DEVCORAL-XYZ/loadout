@@ -635,6 +635,13 @@ fn connect_callbacks(app: &App, state: &Rc<State>) {
     on!(on_toggle_kind, |app, state, kind| {
         state.toggle_kind(app, kind);
     });
+    let codes = app.global::<ColorCodes>();
+    codes.on_write(|color| {
+        let (r, g, b) = (color.red(), color.green(), color.blue());
+        slint::format!("#{r:02X}{g:02X}{b:02X}")
+    });
+    codes.on_is_valid(|text| parse_color(&text).is_some());
+    codes.on_read(|text| to_color(parse_color(&text).unwrap_or_default()));
     on!(on_set_color, |app, state, color| {
         state.set_color(app, color);
     });
@@ -772,6 +779,21 @@ impl From<DeviceSetting> for Setting {
 
 fn to_color([r, g, b]: [u8; 3]) -> Color {
     Color::from_rgb_u8(r, g, b)
+}
+
+/// Reads "#FF7A1A", with or without the #, or the short form "#F71".
+fn parse_color(text: &str) -> Option<[u8; 3]> {
+    let text = text.trim();
+    let digits = text.strip_prefix('#').unwrap_or(text);
+    let digits: Vec<u8> = digits
+        .chars()
+        .map(|c| c.to_digit(16).map(|d| d as u8))
+        .collect::<Option<_>>()?;
+    match digits[..] {
+        [r, g, b] => Some([r * 17, g * 17, b * 17]),
+        [r1, r2, g1, g2, b1, b2] => Some([r1 * 16 + r2, g1 * 16 + g2, b1 * 16 + b2]),
+        _ => None,
+    }
 }
 
 fn to_effect_index(effect: Option<Effect>) -> i32 {
@@ -926,6 +948,17 @@ mod tests {
             .invoke_accessible_increment_action();
         let [r, g, b] = window.profile().color;
         assert!((r, g) == (255, 0) && b < 80, "{:?}", (r, g, b));
+    }
+
+    #[test]
+    fn color_codes_are_understood() {
+        assert_eq!(parse_color("#ff7A1a"), Some([0xFF, 0x7A, 0x1A]));
+        assert_eq!(parse_color(" 0f8 "), Some([0, 0xFF, 0x88]));
+        for wrong in [
+            "", "#", "#ff", "#ff7a1", "#ff7a1a0", "orange", "##fff", "ééé",
+        ] {
+            assert_eq!(parse_color(wrong), None, "{wrong}");
+        }
     }
 
     #[test]
