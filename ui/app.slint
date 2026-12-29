@@ -386,10 +386,8 @@ export component App inherits Window {
                     scroller := Flickable {
                         property <int> dragged: -1;
                         property <int> drop: -1;
-                    // Dragging moves a card. The wheel still scrolls.
-                    interactive: false;
-                    // Scrolls just far enough to show the picked profile.
-                    function reveal() {
+                        interactive: false; // dragging moves a card, and the wheel still scrolls
+                        function reveal() { // scrolls just far enough to show the picked profile
                             let top = root.selected * 66px;
                             let bottom = top + 62px;
                             if top < -self.content-y { self.content-y = -top; }
@@ -471,9 +469,8 @@ export component App inherits Window {
                 HorizontalLayout {
                     spacing: 10px;
 
-                    // A long name scrolls in here instead of pushing the buttons away.
-                Rectangle {
-                        min-width: 0px;
+                    Rectangle {
+                        min-width: 0px; // so a long name scrolls instead of pushing the buttons away
                         preferred-width: 0px;
                         horizontal-stretch: 1;
                         height: 40px;
@@ -516,8 +513,7 @@ export component App inherits Window {
                     min-height: 130px;
 
                     HorizontalLayout {
-                    // Everything on the desk shrinks to fit a short window.
-                    transform-scale: min(1, parent.height / 220px);
+                        transform-scale: min(1, parent.height / 220px); // to fit a short window
                         x: 0;
                         width: parent.width;
                         height: parent.height;
