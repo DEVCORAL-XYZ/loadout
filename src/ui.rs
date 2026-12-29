@@ -1,0 +1,559 @@
+//! Connects the window in `ui/app.slint` to the profiles and the engine.
+
+use crate::config::{Config, DeviceSettings, Lighting, Profile, Target};
+use crate::engine::{GearInfo, Msg, Snapshot};
+use crate::games::{self, Game};
+use crate::hidpp::{Effect, Kind, Setting};
+use slint::{Color, ComponentHandle, Model, ModelRc, SharedString, VecModel, Weak};
+use std::cell::{OnceCell, RefCell};
+use std::collections::BTreeMap;
+use std::rc::Rc;
+use std::sync::mpsc::Sender;
+
+slint::include_modules!();
+
+/// In the order of the `Effects` global in `ui/widgets.slint`.
+const EFFECTS: [Option<Effect>; 5] = [
+    None,
+    Some(Effect::Static),
+    Some(Effect::Breathe),
+    Some(Effect::Cycle),
+    Some(Effect::Off),
+];
+
+/// Minutes, in the order of the buttons in the window.
+const AUTO_OFF: [u16; 6] = [0, 5, 10, 15, 30, 60];
+
+/// Gain in dB for ten bands, low to high, in the order of the buttons in the window.
+const EQUALIZER_PRESETS: [[i8; 10]; 4] = [
+    [0; 10],                           // Flat
+    [5, 4, 3, 1, 0, 0, 0, 0, 0, 0],    // Bass
+    [-4, -3, -2, 0, 1, 3, 4, 4, 2, 0], // Footsteps
+    [-3, -2, 0, 2, 3, 3, 2, 1, 0, -1], // Voice
+];
+
+/// Given to new profiles in turn.
+const PROFILE_COLORS: [[u8; 3]; 6] = [
+    [255, 45, 85],
+    [26, 209, 255],
+    [48, 224, 122],
+    [255, 122, 26],
+    [255, 214, 10],
+    [47, 107, 255],
+];
+
+thread_local! {
+    /// For updates that arrive from the engine; only set on the UI thread.
+    static STATE: OnceCell<Rc<State>> = const { OnceCell::new() };
+}
+
+pub fn show_window(window: &Weak<App>) {
+    let _ = window.upgrade_in_event_loop(|app| {
+        let _ = app.show();
+    });
+}
+
+/// A callback for the engine that shows its snapshots in the window.
+pub fn publisher(app: &App) -> impl Fn(Snapshot) + Send + 'static {
+    let window = app.as_weak();
+    move |snapshot| {
+        let _ = window.upgrade_in_event_loop(move |app| {
+            STATE.with(|state| {
+                if let Some(state) = state.get() {
+                    state.show(&app, snapshot);
+                }
+            });
+        });
+    }
+}
+
+pub struct State {
+    config: RefCell<Config>,
+    profiles: Rc<VecModel<UiProfile>>,
+    library: Vec<Game>,
+    engine: OnceCell<Sender<Msg>>,
+    gear: RefCell<Vec<GearInfo>>,
+    /// Updated in place, so a band being dragged isn't replaced under the pointer.
+    equalizer: Rc<VecModel<i32>>,
+}
+
+impl State {
+    pub fn attach(app: &App, config: Config) -> Rc<Self> {
+        let state = Rc::new(State {
+            profiles: Rc::new(config.profiles.iter().map(UiProfile::from).collect()),
+            config: RefCell::new(config),
+            library: games::installed(),
+            engine: OnceCell::new(),
+            gear: RefCell::default(),
+            equalizer: Rc::default(),
+        });
+        STATE.with(|shared| {
+            let _ = shared.set(state.clone());
+        });
+        app.set_eq_levels(state.equalizer.clone().into());
+        app.set_auto_switch(state.config.borrow().auto_switch);
+        app.set_profiles(state.profiles.clone().into());
+        app.invoke_reset_name();
+        connect_callbacks(app, &state);
+        state.sync(app);
+        state
+    }
+
+    pub fn connect_engine(&self, engine: Sender<Msg>) {
+        let _ = self.engine.set(engine);
+    }
+
+    fn send_config(&self) {
+        if let Some(engine) = self.engine.get() {
+            let _ = engine.send(Msg::Config(self.config.borrow().clone()));
+        }
+    }
+
+    // ---- Profiles ----
+
+    fn edit_profile(&self, app: &App, change: impl FnOnce(&mut Profile)) {
+        let selected = app.get_selected() as usize;
+        if let Some(profile) = self.config.borrow_mut().profiles.get_mut(selected) {
+            change(profile);
+            self.profiles.set_row_data(selected, (&*profile).into());
+        }
+        self.sync(app);
+        self.send_config();
+    }
+
+    fn add_profile(&self, app: &App) {
+        let count = self.config.borrow().profiles.len();
+        let profile = Profile {
+            name: "New profile".into(),
+            color: PROFILE_COLORS[(count - 1) % PROFILE_COLORS.len()],
+            effect: Some(Effect::Static),
+            dpi: None,
+            games: vec![],
+            devices: BTreeMap::new(),
+        };
+        self.profiles.push((&profile).into());
+        self.config.borrow_mut().profiles.push(profile);
+        app.set_selected(count as i32);
+        self.send_config();
+    }
+
+    fn delete_profile(&self, app: &App) {
+        let selected = app.get_selected() as usize;
+        if selected == 0 {
+            return; // the desktop profile always exists
+        }
+        app.set_selected(selected as i32 - 1);
+        self.profiles.remove(selected);
+        {
+            let mut config = self.config.borrow_mut();
+            config.profiles.remove(selected);
+            if config.manual == selected {
+                config.manual = 0;
+            } else if config.manual > selected {
+                config.manual -= 1;
+            }
+        }
+        self.send_config();
+    }
+
+    fn use_now(&self, app: &App) {
+        self.config.borrow_mut().manual = app.get_selected() as usize;
+        self.send_config();
+    }
+
+    fn set_auto(&self, on: bool) {
+        self.config.borrow_mut().auto_switch = on;
+        self.send_config();
+    }
+
+    // ---- Games ----
+
+    fn search_library(&self, app: &App, text: &str) {
+        let text = text.to_lowercase();
+        let matches = |game: &&Game| game.name.to_lowercase().contains(&text);
+        app.set_library(names(self.library.iter().filter(matches)));
+    }
+
+    fn add_game(&self, app: &App, name: &str) {
+        let installed = self.library.iter().find(|g| g.name == name).cloned();
+        let game = installed.unwrap_or_else(|| Game::from_program(name.trim()));
+        self.edit_profile(app, |p| {
+            if !p.games.contains(&game) {
+                p.games.push(game);
+            }
+        });
+    }
+
+    // ---- Devices ----
+
+    /// The device picked on the desk, or `None` for all gear.
+    fn picked_device(&self, app: &App) -> Option<GearInfo> {
+        let index = usize::try_from(app.get_device()).ok()?;
+        self.gear.borrow().get(index).cloned()
+    }
+
+    fn edit_device(&self, app: &App, change: impl FnOnce(&mut DeviceSettings, &GearInfo)) {
+        let Some(gear) = self.picked_device(app) else {
+            return;
+        };
+        self.edit_profile(app, |p| {
+            let settings = p.devices.entry(gear.full_name.clone()).or_default();
+            change(settings, &gear);
+            if *settings == DeviceSettings::default() {
+                p.devices.remove(&gear.full_name);
+            }
+        });
+    }
+
+    /// Picks the first device of a kind, or goes back to all gear if it was picked already.
+    fn toggle_kind(&self, app: &App, kind: GearKind) {
+        let found = self
+            .gear
+            .borrow()
+            .iter()
+            .position(|g| GearKind::from(g.kind) == kind);
+        let index = to_index(found);
+        let already_picked = index == app.get_device();
+        app.set_device(if already_picked { -1 } else { index });
+    }
+
+    fn set_color(&self, app: &App, color: Color) {
+        let color = [color.red(), color.green(), color.blue()];
+        if app.get_device() < 0 {
+            self.edit_profile(app, |p| p.color = color);
+        } else {
+            self.edit_device(app, |d, _| {
+                if let Some((_, own)) = &mut d.lighting {
+                    *own = color;
+                }
+            });
+        }
+    }
+
+    fn set_effect(&self, app: &App, index: i32) {
+        let effect = EFFECTS[index as usize];
+        if app.get_device() < 0 {
+            self.edit_profile(app, |p| p.effect = effect);
+        } else {
+            let shared = self.config.borrow().profiles[app.get_selected() as usize].color;
+            self.edit_device(app, |d, _| {
+                // Keep the device's own colour if it had one.
+                let color = d.lighting.map_or(shared, |(_, own)| own);
+                d.lighting = effect.map(|e| (e, color));
+            });
+        }
+    }
+
+    fn set_value(&self, app: &App, setting: DeviceSetting, value: i32) {
+        let setting = Setting::from(setting);
+        self.edit_device(app, |d, _| {
+            d.values.insert(setting, value as u16);
+        });
+    }
+
+    fn reset_value(&self, app: &App, setting: DeviceSetting) {
+        self.edit_device(app, |d, _| {
+            d.values.remove(&setting.into());
+        });
+    }
+
+    fn set_band(&self, app: &App, band: i32, level: i32) {
+        let mut levels: Vec<i8> = self.equalizer.iter().map(|l| l as i8).collect();
+        levels[band as usize] = level as i8;
+        self.edit_device(app, |d, _| d.equalizer = Some(levels));
+    }
+
+    fn set_preset(&self, app: &App, preset: i32) {
+        self.edit_device(app, |d, gear| {
+            if let Some((info, _)) = &gear.equalizer {
+                let preset = EQUALIZER_PRESETS[preset as usize];
+                d.equalizer = Some(preset.map(|l| l.clamp(info.min, info.max)).to_vec());
+            }
+        });
+    }
+
+    // ---- Drawing ----
+
+    fn show(&self, app: &App, snapshot: Snapshot) {
+        let picked = self.picked_device(app).map(|g| g.full_name);
+        let index = picked.and_then(|name| snapshot.gear.iter().position(|g| g.full_name == name));
+        app.set_gear(model(snapshot.gear.iter().map(Gear::from)));
+        *self.gear.borrow_mut() = snapshot.gear;
+        app.set_device(to_index(index));
+        app.set_active(snapshot.active as i32);
+        app.set_playing(snapshot.game.unwrap_or_default().into());
+        app.set_notice(snapshot.notice.unwrap_or_default().into());
+        self.sync(app);
+    }
+
+    /// Redraws everything that depends on the picked profile and device.
+    fn sync(&self, app: &App) {
+        let config = self.config.borrow();
+        let gear = self.gear.borrow();
+        let selected = (app.get_selected() as usize).min(config.profiles.len() - 1);
+
+        let look = |kind: Kind| {
+            let device = gear.iter().find(|g| g.kind == kind);
+            let name = device.map_or("", |g| &g.full_name);
+            config.target(selected, name).lighting.into()
+        };
+        app.set_all_look(config.target(selected, "").lighting.into());
+        app.set_keyboard_look(look(Kind::Keyboard));
+        app.set_mouse_look(look(Kind::Mouse));
+
+        let mouse = gear.iter().find(|g| g.dpi_max.is_some());
+        if let Some(max) = mouse.and_then(|m| m.dpi_max) {
+            app.set_dpi_max(max.into());
+        }
+        let live_dpi = mouse
+            .filter(|m| m.online)
+            .and_then(|m| m.value(Setting::Dpi));
+        app.set_live_dpi(live_dpi.unwrap_or(0).into());
+
+        let index = usize::try_from(app.get_device()).ok();
+        if let Some(device) = index.and_then(|i| gear.get(i)) {
+            let own = config.profiles[selected].devices.get(&device.full_name);
+            let own = own.cloned().unwrap_or_default();
+            let target = config.target(selected, &device.full_name);
+            let is_active = selected as i32 == app.get_active();
+            app.set_view(device_view(device, &own, &target, is_active));
+            self.sync_equalizer(app, device, target.equalizer);
+        }
+    }
+
+    fn sync_equalizer(&self, app: &App, device: &GearInfo, planned: Option<Vec<i8>>) {
+        let Some((info, now)) = &device.equalizer else {
+            self.equalizer.clear();
+            app.set_eq_bands(ModelRc::default());
+            return;
+        };
+        app.set_eq_min(info.min.into());
+        app.set_eq_max(info.max.into());
+        let planned = planned.filter(|levels| levels.len() == now.len());
+        let levels = planned
+            .as_ref()
+            .unwrap_or(now)
+            .iter()
+            .map(|l| i32::from(*l));
+        if self.equalizer.row_count() == now.len() {
+            for (band, level) in levels.enumerate() {
+                if self.equalizer.row_data(band) != Some(level) {
+                    self.equalizer.set_row_data(band, level);
+                }
+            }
+        } else {
+            self.equalizer.set_vec(levels.collect::<Vec<_>>());
+            app.set_eq_bands(model(info.bands_hz.iter().map(|hz| band_label(*hz))));
+        }
+    }
+}
+
+fn connect_callbacks(app: &App, state: &Rc<State>) {
+    /// `on!(on_x, |app, state, args| ...)` with the window and state filled in.
+    macro_rules! on {
+        ($callback:ident, |$app:ident, $state:ident $(, $arg:ident)*| $body:expr) => {{
+            let (window, $state) = (app.as_weak(), state.clone());
+            app.$callback(move |$($arg),*| {
+                if let Some($app) = window.upgrade() {
+                    let $app = &$app;
+                    $body;
+                }
+            });
+        }};
+    }
+
+    on!(on_view_changed, |app, state| state.sync(app));
+
+    on!(on_add_profile, |app, state| state.add_profile(app));
+    on!(on_delete_profile, |app, state| state.delete_profile(app));
+    on!(on_use_now, |app, state| state.use_now(app));
+    on!(on_set_auto, |_app, state, on| state.set_auto(on));
+    on!(on_rename, |app, state, name| {
+        state.edit_profile(app, |p| p.name = name.into());
+    });
+    on!(on_set_dpi, |app, state, dpi| {
+        state.edit_profile(app, |p| p.dpi = Some(dpi as u16));
+    });
+    on!(on_reset_dpi, |app, state| {
+        state.edit_profile(app, |p| p.dpi = None);
+    });
+
+    on!(on_search_library, |app, state, text| {
+        state.search_library(app, &text);
+    });
+    on!(on_add_game, |app, state, name| state.add_game(app, &name));
+    on!(on_remove_game, |app, state, index| {
+        state.edit_profile(app, |p| {
+            p.games.remove(index as usize);
+        });
+    });
+
+    on!(on_toggle_kind, |app, state, kind| {
+        state.toggle_kind(app, kind);
+    });
+    on!(on_set_color, |app, state, color| {
+        state.set_color(app, color);
+    });
+    on!(on_set_effect, |app, state, effect| {
+        state.set_effect(app, effect);
+    });
+    on!(on_set_value, |app, state, setting, value| {
+        state.set_value(app, setting, value);
+    });
+    on!(on_reset_value, |app, state, setting| {
+        state.reset_value(app, setting);
+    });
+    on!(on_set_auto_off, |app, state, choice| {
+        let minutes = AUTO_OFF[choice as usize].into();
+        state.set_value(app, DeviceSetting::AutoOff, minutes);
+    });
+    on!(on_set_band, |app, state, band, level| {
+        state.set_band(app, band, level);
+    });
+    on!(on_set_preset, |app, state, preset| {
+        state.set_preset(app, preset);
+    });
+    on!(on_reset_equalizer, |app, state| {
+        state.edit_device(app, |d, _| d.equalizer = None);
+    });
+}
+
+fn device_view(
+    device: &GearInfo,
+    own: &DeviceSettings,
+    target: &Target,
+    is_active: bool,
+) -> DeviceView {
+    let has = |setting| device.values.contains_key(&setting);
+    let is_set = |setting| own.values.contains_key(&setting);
+    let shown = |setting| {
+        let now = device.value(setting);
+        let planned = target.values.get(&setting).copied();
+        let value = match setting {
+            // The keyboard's own brightness key can move it away from the profile.
+            Setting::Brightness if is_active => now,
+            _ => planned.or(now),
+        };
+        value.unwrap_or(0)
+    };
+    let auto_off = AUTO_OFF
+        .iter()
+        .position(|minutes| *minutes == shown(Setting::AutoOff));
+    let polling = device.polling_hz.map(|hz| format!("{hz} Hz"));
+
+    DeviceView {
+        kind: device.kind.into(),
+        online: device.online,
+        has_lighting: device.has_lighting,
+        look: own.lighting.into(),
+        has_brightness: has(Setting::Brightness),
+        brightness: shown(Setting::Brightness).into(),
+        brightness_max: device.brightness_max.into(),
+        brightness_set: is_set(Setting::Brightness),
+        has_sidetone: has(Setting::Sidetone),
+        sidetone: shown(Setting::Sidetone).into(),
+        sidetone_set: is_set(Setting::Sidetone),
+        has_auto_off: has(Setting::AutoOff),
+        auto_off: to_index(auto_off),
+        auto_off_set: is_set(Setting::AutoOff),
+        equalizer_set: own.equalizer.is_some(),
+        firmware: device.firmware.as_deref().unwrap_or_default().into(),
+        battery: text(device.battery),
+        polling: text(polling),
+    }
+}
+
+// ---- Conversions ----
+
+impl From<&Profile> for UiProfile {
+    fn from(profile: &Profile) -> Self {
+        UiProfile {
+            name: profile.name.as_str().into(),
+            color: to_color(profile.color),
+            effect: to_effect_index(profile.effect),
+            dpi: profile.dpi.unwrap_or(0).into(),
+            games: names(profile.games.iter()),
+        }
+    }
+}
+
+impl From<&GearInfo> for Gear {
+    fn from(gear: &GearInfo) -> Self {
+        let battery = gear.battery.map(|b| b.to_string());
+        let dpi = gear.value(Setting::Dpi).map(|dpi| format!("{dpi} DPI"));
+        let status = match (battery, dpi) {
+            _ if !gear.online => "Off or asleep".into(),
+            (Some(battery), Some(dpi)) => format!("{battery}, {dpi}"),
+            (battery, dpi) => battery.or(dpi).unwrap_or_default(),
+        };
+        Gear {
+            name: gear.name.as_str().into(),
+            status: status.into(),
+            low_battery: gear.battery.is_some_and(|b| b.percent <= 15),
+            online: gear.online,
+        }
+    }
+}
+
+impl From<Option<Lighting>> for Look {
+    fn from(lighting: Option<Lighting>) -> Self {
+        Look {
+            color: to_color(lighting.map_or([0; 3], |(_, color)| color)),
+            effect: to_effect_index(lighting.map(|(effect, _)| effect)),
+        }
+    }
+}
+
+impl From<Kind> for GearKind {
+    fn from(kind: Kind) -> Self {
+        match kind {
+            Kind::Keyboard => GearKind::Keyboard,
+            Kind::Mouse => GearKind::Mouse,
+            Kind::Headset => GearKind::Headset,
+            Kind::Other => GearKind::Other,
+        }
+    }
+}
+
+impl From<DeviceSetting> for Setting {
+    fn from(setting: DeviceSetting) -> Self {
+        match setting {
+            DeviceSetting::Brightness => Setting::Brightness,
+            DeviceSetting::Sidetone => Setting::Sidetone,
+            DeviceSetting::AutoOff => Setting::AutoOff,
+        }
+    }
+}
+
+fn to_color([r, g, b]: [u8; 3]) -> Color {
+    Color::from_rgb_u8(r, g, b)
+}
+
+fn to_effect_index(effect: Option<Effect>) -> i32 {
+    to_index(EFFECTS.iter().position(|e| *e == effect))
+}
+
+/// Slint has no optional numbers, so -1 stands for "none".
+fn to_index(index: Option<usize>) -> i32 {
+    index.map_or(-1, |i| i as i32)
+}
+
+fn text(value: Option<impl ToString>) -> SharedString {
+    value.map(|v| v.to_string()).unwrap_or_default().into()
+}
+
+fn band_label(hz: u16) -> SharedString {
+    if hz >= 1000 {
+        format!("{}k", f32::from(hz) / 1000.0).into()
+    } else {
+        hz.to_string().into()
+    }
+}
+
+fn model<T: Clone + 'static>(items: impl Iterator<Item = T>) -> ModelRc<T> {
+    ModelRc::new(items.collect::<VecModel<T>>())
+}
+
+fn names<'a>(games: impl Iterator<Item = &'a Game>) -> ModelRc<SharedString> {
+    model(games.map(|g| g.name.as_str().into()))
+}

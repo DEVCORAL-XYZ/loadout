@@ -1,0 +1,211 @@
+//! Profiles, where they are saved, and which one applies.
+
+use crate::games::{Game, Process};
+use crate::hidpp::{Effect, Setting};
+use anyhow::{Context, Result};
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::PathBuf;
+
+/// `None` means "same as the first profile"; there, it means "leave the device alone".
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Profile {
+    pub name: String,
+    pub color: [u8; 3],
+    pub effect: Option<Effect>,
+    pub dpi: Option<u16>,
+    #[serde(default)]
+    pub games: Vec<Game>,
+    /// Exceptions for single devices, by full device name.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub devices: BTreeMap<String, DeviceSettings>,
+}
+
+/// Anything missing here follows the rest of the profile.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct DeviceSettings {
+    pub lighting: Option<Lighting>,
+    pub values: BTreeMap<Setting, u16>,
+    pub equalizer: Option<Vec<i8>>,
+}
+
+pub type Lighting = (Effect, [u8; 3]);
+
+/// What one device should be set to. Anything missing goes back to how it was.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Target {
+    pub lighting: Option<Lighting>,
+    pub values: BTreeMap<Setting, u16>,
+    pub equalizer: Option<Vec<i8>>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Config {
+    pub auto_switch: bool,
+    /// Never empty. The first one applies when no game is running.
+    pub profiles: Vec<Profile>,
+    /// Picked by hand with "Use now".
+    #[serde(skip)]
+    pub manual: usize,
+}
+
+impl Default for Config {
+    fn default() -> Self {
+        let desktop = Profile {
+            name: "Desktop".into(),
+            color: [0x7C, 0x5C, 0xFF],
+            effect: None,
+            dpi: None,
+            games: vec![],
+            devices: BTreeMap::new(),
+        };
+        Config {
+            auto_switch: true,
+            profiles: vec![desktop],
+            manual: 0,
+        }
+    }
+}
+
+fn path() -> PathBuf {
+    let base = std::env::var_os("XDG_CONFIG_HOME")
+        .map(PathBuf::from)
+        .filter(|p| p.is_absolute());
+    base.unwrap_or_else(|| std::env::home_dir().unwrap_or_default().join(".config"))
+        .join("loadout/config.json")
+}
+
+impl Config {
+    /// A damaged file is set aside, not overwritten; the message says where it went.
+    pub fn load() -> Result<(Self, Option<String>)> {
+        let path = path();
+        let text = match fs::read_to_string(&path) {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                return Ok((Self::default(), None));
+            }
+            other => other.with_context(|| format!("cannot read {}", path.display()))?,
+        };
+        match serde_json::from_str::<Config>(&text) {
+            Ok(config) if !config.profiles.is_empty() => Ok((config, None)),
+            _ => {
+                let aside = path.with_extension("json.damaged");
+                fs::rename(&path, &aside)
+                    .with_context(|| format!("cannot move {}", path.display()))?;
+                let warning = format!(
+                    "Your saved profiles couldn't be read, so Loadout started fresh. The old file is {}",
+                    aside.display()
+                );
+                Ok((Self::default(), Some(warning)))
+            }
+        }
+    }
+
+    pub fn save(&self) -> Result<()> {
+        let path = path();
+        fs::create_dir_all(path.parent().context("no config folder")?)?;
+        let partial = path.with_extension("json.new");
+        // Renaming is atomic, so a crash can't leave half a file.
+        fs::write(&partial, serde_json::to_string_pretty(self)?)?;
+        fs::rename(partial, path)?;
+        Ok(())
+    }
+
+    /// Which profile applies, and the game responsible.
+    pub fn active(&self, processes: &[Process]) -> (usize, Option<&Game>) {
+        if self.auto_switch {
+            for (i, profile) in self.profiles.iter().enumerate().skip(1) {
+                if let Some(game) = profile.games.iter().find(|g| g.is_running(processes)) {
+                    return (i, Some(game));
+                }
+            }
+        }
+        (self.manual.min(self.profiles.len() - 1), None)
+    }
+
+    /// The profile's own settings first, then the first profile's.
+    pub fn target(&self, profile: usize, device: &str) -> Target {
+        let layers = [&self.profiles[profile], &self.profiles[0]];
+        let mut target = Target::default();
+        for p in layers {
+            let own = p.devices.get(device).cloned().unwrap_or_default();
+            target.lighting = target
+                .lighting
+                .or(own.lighting)
+                .or(p.effect.map(|e| (e, p.color)));
+            target.equalizer = target.equalizer.or(own.equalizer);
+            for (setting, value) in own
+                .values
+                .into_iter()
+                .chain(p.dpi.map(|d| (Setting::Dpi, d)))
+            {
+                target.values.entry(setting).or_insert(value);
+            }
+        }
+        target
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn settings_come_from_the_closest_layer() {
+        let mut c = Config::default();
+        c.profiles.push(Profile {
+            name: "Game".into(),
+            color: [1, 2, 3],
+            ..c.profiles[0].clone()
+        });
+        assert_eq!(c.target(1, "kb"), Target::default());
+
+        c.profiles[0].dpi = Some(1600);
+        let desktop_kb = DeviceSettings {
+            lighting: Some((Effect::Cycle, [0; 3])),
+            values: [(Setting::Brightness, 40)].into(),
+            equalizer: None,
+        };
+        c.profiles[0].devices.insert("kb".into(), desktop_kb);
+        let kb = c.target(1, "kb");
+        assert_eq!(kb.lighting, Some((Effect::Cycle, [0; 3])));
+        assert_eq!(
+            kb.values,
+            [(Setting::Dpi, 1600), (Setting::Brightness, 40)].into()
+        );
+        assert_eq!(c.target(1, "mouse").lighting, None);
+
+        // The game's lighting beats the desktop's exception.
+        c.profiles[1].effect = Some(Effect::Static);
+        assert_eq!(
+            c.target(1, "kb").lighting,
+            Some((Effect::Static, [1, 2, 3]))
+        );
+
+        c.manual = 9;
+        assert_eq!(c.active(&[]).0, 1);
+    }
+
+    #[test]
+    fn reads_configs_from_before_device_settings() {
+        let old = r#"{"auto_switch": true, "profiles": [
+            {"name": "D", "color": [1, 2, 3], "effect": "static", "dpi": 800, "games": []}
+        ]}"#;
+        let c: Config = serde_json::from_str(old).unwrap();
+        assert!(c.profiles[0].devices.is_empty());
+    }
+
+    #[test]
+    fn device_settings_round_trip() {
+        let d = DeviceSettings {
+            lighting: Some((Effect::Off, [1, 2, 3])),
+            values: [(Setting::AutoOff, 15)].into(),
+            equalizer: Some(vec![-3, 4]),
+        };
+        assert_eq!(
+            serde_json::from_str::<DeviceSettings>(&serde_json::to_string(&d).unwrap()).unwrap(),
+            d
+        );
+    }
+}

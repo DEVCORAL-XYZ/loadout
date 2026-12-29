@@ -1,0 +1,117 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: light)" srcset="media/logo/loadout-on-light.svg">
+    <img src="media/logo/loadout-on-dark.svg" alt="Loadout" width="360">
+  </picture>
+</p>
+
+<p align="center"><b>A different setup for every game.</b><br>
+Automatic profiles for Logitech G gear on Linux.</p>
+
+![Loadout switching profiles](media/video/loadout-demo.gif)
+
+I wanted G HUB on Linux, and most of all the bit where your mouse and lighting
+change depending on what you're playing. So this is that.
+
+You make a profile, pick a colour and a mouse speed, and tell it which game it's
+for. When the game starts, Loadout switches over. When you close it, everything
+goes back to how it was.
+
+## What it does
+
+- Sets mouse DPI and lighting (solid, breathe, cycle or off) for each game
+- Finds your Steam games, desktop games and Minecraft. Anything else, just type
+  the program's name
+- Lets each device have its own settings, like keyboard brightness, or the
+  equaliser, sidetone and auto-off on a headset
+- Shows DPI and battery live, plus firmware versions
+- Sits in the system tray while you play
+
+## Will it work with my stuff?
+
+It's early days. I've got a G502 HERO, a G915 TKL and a PRO X Wireless, so those
+are what it's been tested on. Other Logitech gear that speaks HID++ 2.0 might
+work. If you try something else, open an issue and tell me how it went. The
+output of `loadout devices` helps a lot.
+
+**Got a PRO X Wireless?** Check the firmware version in the headset's tab before
+you touch the equaliser. On 12.01.B0203, changing it has been
+[reported to send the headset into a restart loop](https://github.com/pwr-Solaar/Solaar/issues/3323).
+Mine is on 12.02.B0212 and it's fine.
+
+## Installing
+
+There aren't any packages yet, so you'll need [Rust](https://rustup.rs) 1.96
+or newer.
+
+```sh
+git clone https://github.com/DEVCORAL-XYZ/loadout
+cd loadout
+cargo install --path .
+
+# Lets you use your devices without root
+sudo install -m644 packaging/70-loadout.rules /etc/udev/rules.d/
+sudo udevadm control --reload && sudo udevadm trigger
+
+# Adds it to your app menu
+install -Dm644 packaging/loadout.desktop -t ~/.local/share/applications
+install -Dm644 media/icon/loadout.svg -t ~/.local/share/icons/hicolor/scalable/apps
+```
+
+Then run `loadout`, or `loadout --hidden` to start it in the tray.
+
+## Good to know
+
+- **Your mic will show as in use** if you turn on "Hear headset mic". The PRO X
+  only plays your voice back while something is using its mic, so Loadout holds it
+  open and throws the audio away. Nothing is recorded. It needs `pw-dump` and
+  `pw-record` from PipeWire.
+- **You can see the polling rate but not change it.** The G502 refuses unless you
+  switch it into a mode that breaks the function keys on the G915.
+- **No firmware updates, on purpose.** A bad one can kill a device.
+- **If Loadout gets force killed**, it can't put your settings back. Turn the mouse
+  or keyboard off and on again and they'll clear. Headsets may remember theirs.
+
+Button remapping, G-key macros and per-key lighting aren't in yet.
+
+## Messing with the code
+
+It's Rust, with [Slint](https://slint.dev) for the interface. This runs it with
+live reload, so anything you save in `ui/` shows up straight away:
+
+```sh
+SLINT_LIVE_PREVIEW=1 cargo run --features slint/live-preview
+```
+
+Changes in `src/` need a restart. `hidpp.rs` talks to the devices, `engine.rs`
+decides what to send them, `games.rs` spots what you're playing, and `ui.rs`
+connects it all to the window. Your profiles are saved in
+`~/.config/loadout/config.json`.
+
+Logos and screenshots are in [`media/`](media/README.md) if you want to write
+about it.
+
+## Credits
+
+Loadout wouldn't exist without other people's work:
+
+- [Solaar](https://github.com/pwr-Solaar/Solaar) is the big one. Most of what I
+  know about how Logitech devices talk came from there, including the numbers for
+  turning battery voltage into a percentage. If you want pairing and deeper device
+  settings, use Solaar.
+- [HeadsetControl](https://github.com/Sapd/HeadsetControl), where
+  [one bug report](https://github.com/Sapd/HeadsetControl/issues/526) explained why
+  I couldn't hear my own mic on the PRO X.
+- [Slint](https://github.com/slint-ui/slint) draws the whole interface.
+- [ksni](https://github.com/iovxw/ksni) does the system tray icon.
+- [PipeWire](https://gitlab.freedesktop.org/pipewire/pipewire) handles the headset
+  mic.
+- [serde](https://github.com/serde-rs/serde),
+  [serde_json](https://github.com/serde-rs/json),
+  [anyhow](https://github.com/dtolnay/anyhow) and
+  [libc](https://github.com/rust-lang/libc) do the boring but important bits.
+- [Inter](https://github.com/rsms/inter) is the font in the logo and banners.
+
+Loadout is a personal project. It isn't made or endorsed by Logitech.
+
+Licensed under GPL-3.0-or-later.

@@ -1,0 +1,13 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Run live (UI reloads on save)",
+      "type": "shell",
+      "command": "cargo run --features slint/live-preview",
+      "options": { "env": { "SLINT_LIVE_PREVIEW": "1" } },
+      "group": { "kind": "build", "isDefault": true },
+      "problemMatcher": ["$rustc"]
+    }
+  ]
+}

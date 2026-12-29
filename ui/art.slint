@@ -1,0 +1,166 @@
+// Original device drawings. They light up in the profile's colour.
+
+// Light spilling out from behind a device. Blurring is slow, so fade this with
+// `opacity`, which reuses the blurred picture, and not by changing the colour.
+component Glow inherits Rectangle {
+    in property <color> light;
+    in property <length> blur;
+    background: #101116;
+    drop-shadow-blur: blur;
+    drop-shadow-color: light;
+}
+
+export component Keyboard inherits Rectangle {
+    in property <color> glow;
+    in property <float> level: 1;
+    // Key widths in units; negative numbers are gaps.
+    property <[[float]]> rows: [
+        [1, -1, 1, 1, 1, 1, -0.5, 1, 1, 1, 1, -0.5, 1, 1, 1, 1, -0.25, 1, 1, 1],
+        [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, -0.25, 1, 1, 1],
+        [1.5, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1.5, -0.25, 1, 1, 1],
+        [1.75, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2.25, -3.25],
+        [2.25, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2.75, -1.25, 1, -1],
+        [1.25, 1.25, 1.25, 6.25, 1.25, 1.25, 1.25, 1.25, -0.25, 1, 1, 1],
+    ];
+    property <length> unit: (self.width - 24px) / 18.25;
+
+    height: 6 * unit + 40px;
+
+    Glow {
+        light: root.glow.with-alpha(0.45);
+        blur: 60px;
+        border-radius: 12px;
+        opacity: root.level;
+    }
+
+    Rectangle {
+        border-radius: 12px;
+        background: @linear-gradient(180deg, #2b2e36 0%, #17191e 100%);
+        border-width: 1px;
+        border-color: #3a3e48;
+    }
+
+    for row[r] in root.rows: HorizontalLayout {
+        x: 12px;
+        y: 27px + r * root.unit;
+        height: root.unit;
+        width: root.width - 24px;
+        alignment: start;
+        for w in row: Rectangle {
+            width: abs(w) * root.unit;
+            if w > 0: Rectangle {
+                x: 1.5px;
+                y: 1.5px;
+                width: parent.width - 3px;
+                height: parent.height - 3px;
+                border-radius: 4px;
+                background: #0d0e12;
+                border-width: 1px;
+                border-color: root.glow.with-alpha(0.25 + 0.6 * root.level);
+
+                Rectangle {
+                    width: min(parent.width * 0.42, 14px);
+                    height: 3px;
+                    border-radius: 1.5px;
+                    background: root.glow.with-alpha(0.25 + 0.75 * root.level);
+                }
+            }
+        }
+    }
+}
+
+export component Mouse inherits Rectangle {
+    in property <color> glow;
+    in property <float> level: 1;
+    width: 112px;
+    height: 190px;
+
+    Glow {
+        x: 16px;
+        y: 24px;
+        width: 80px;
+        height: 150px;
+        light: root.glow.with-alpha(0.55);
+        blur: 50px;
+        border-radius: 40px;
+        opacity: root.level;
+    }
+
+    Path {
+        viewbox-width: 112;
+        viewbox-height: 190;
+        fill: @linear-gradient(160deg, #353943 0%, #17191e 70%);
+        stroke: #454a56;
+        stroke-width: 1px;
+        commands: "M 34 10 C 44 2 72 2 82 12 C 96 30 100 62 98 96 C 97 140 92 186 58 186 C 26 186 16 156 14 128 C 12 116 2 112 4 100 C 6 86 16 84 17 68 C 18 44 22 22 34 10 Z";
+    }
+
+    Path {
+        viewbox-width: 112;
+        viewbox-height: 190;
+        stroke: #08090b;
+        stroke-width: 2px;
+        commands: "M 57 5 L 57 84 M 18 82 C 34 92 78 92 98 80 M 22 40 L 34 46 L 32 74";
+    }
+
+    Rectangle {
+        x: 50px;
+        y: 28px;
+        width: 14px;
+        height: 34px;
+        border-radius: 7px;
+        background: #08090b;
+        border-width: 2px;
+        border-color: root.glow.with-alpha(0.3 + 0.7 * root.level);
+    }
+
+    for i in 3: Rectangle {
+        x: 25px;
+        y: 58px + i * 8px;
+        width: 4px;
+        height: 5px;
+        border-radius: 1px;
+        background: root.glow.with-alpha(0.3 + 0.7 * root.level);
+    }
+    Rectangle {
+        x: 46px;
+        y: 128px;
+        width: 24px;
+        height: 24px;
+        border-radius: 12px;
+        border-width: 3px;
+        border-color: root.glow.with-alpha(0.3 + 0.7 * root.level);
+    }
+}
+
+export component Headset inherits Rectangle {
+    width: 150px;
+    height: 170px;
+
+    Path {
+        viewbox-width: 150;
+        viewbox-height: 170;
+        stroke: #3a3e48;
+        stroke-width: 13px;
+        commands: "M 24 104 C 8 -18 142 -18 126 104";
+    }
+
+    Path {
+        viewbox-width: 150;
+        viewbox-height: 170;
+        stroke: #17191e;
+        stroke-width: 6px;
+        commands: "M 32 90 C 26 8 124 8 118 90";
+    }
+
+    for side in 2: Rectangle {
+        x: side == 0 ? 6px : 106px;
+        y: 82px;
+        width: 38px;
+        height: 72px;
+        border-radius: 17px;
+        background: @linear-gradient(side == 0 ? 90deg : 270deg, #353943 0%, #101116 100%);
+        border-width: 1px;
+        border-color: #454a56;
+    }
+}

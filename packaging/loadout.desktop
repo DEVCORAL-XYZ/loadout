@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Loadout
+Comment=Automatic per-game profiles for Logitech G gear
+Exec=loadout
+Icon=loadout
+Categories=Settings;HardwareSettings;

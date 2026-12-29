@@ -1,0 +1,697 @@
+//! Logitech HID++ 2.0 over /dev/hidraw.
+//!
+//! Protocol details (function numbers, lighting payload layouts, the battery
+//! voltage curve) were learned from Solaar, GPL-2.0-or-later,
+//! <https://github.com/pwr-Solaar/Solaar>.
+//!
+//! Lighting is sent with the "don't persist" flag and DPI writes are volatile.
+//! Headsets may remember sound and power settings by themselves. Onboard "host
+//! mode" is never enabled, because it breaks the function keys on the G915 TKL.
+//! That also means the polling rate is read-only: devices refuse to change it.
+
+use anyhow::{Context, Result, anyhow, bail};
+use std::collections::HashMap;
+use std::fs::{self, File, OpenOptions};
+use std::io::{Read, Write};
+use std::os::fd::AsRawFd;
+use std::os::unix::fs::OpenOptionsExt;
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
+
+const LONG: u8 = 0x11;
+const LONG_LEN: usize = 20;
+/// Tags our requests so replies to other HID++ programs are ignored.
+const SOFTWARE_ID: u8 = 0x0B;
+const TIMEOUT: Duration = Duration::from_millis(600);
+
+/// HID++ feature IDs. Each feature has numbered functions, which are the second
+/// argument of `Device::call`.
+mod feature {
+    pub const FIRMWARE: u16 = 0x0003;
+    pub const NAME: u16 = 0x0005;
+    pub const BATTERY_STATUS: u16 = 0x1000;
+    pub const BATTERY_VOLTAGE: u16 = 0x1001;
+    pub const UNIFIED_BATTERY: u16 = 0x1004;
+    pub const ADC: u16 = 0x1F20;
+    pub const ADJUSTABLE_DPI: u16 = 0x2201;
+    pub const BRIGHTNESS: u16 = 0x8040;
+    pub const REPORT_RATE: u16 = 0x8060;
+    pub const COLOR_LED: u16 = 0x8070;
+    pub const RGB_EFFECTS: u16 = 0x8071;
+    pub const ONBOARD_PROFILES: u16 = 0x8100;
+    pub const SIDETONE: u16 = 0x8300;
+    pub const EQUALIZER: u16 = 0x8310;
+    pub const ALL: [u16; 14] = [
+        ONBOARD_PROFILES,
+        FIRMWARE,
+        BRIGHTNESS,
+        SIDETONE,
+        EQUALIZER,
+        NAME,
+        BATTERY_STATUS,
+        BATTERY_VOLTAGE,
+        UNIFIED_BATTERY,
+        ADC,
+        ADJUSTABLE_DPI,
+        REPORT_RATE,
+        COLOR_LED,
+        RGB_EFFECTS,
+    ];
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    Keyboard,
+    Mouse,
+    Headset,
+    Other,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Battery {
+    pub percent: u8,
+    pub charging: bool,
+}
+
+impl std::fmt::Display for Battery {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        let suffix = if self.charging { ", charging" } else { "" };
+        write!(f, "{}%{suffix}", self.percent)
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct Zone {
+    pub index: u8,
+    pub name: &'static str,
+    pub effects: Vec<(u8, u16)>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Effect {
+    Off,
+    Static,
+    Breathe,
+    Cycle,
+}
+
+impl Effect {
+    fn id(self) -> u16 {
+        match self {
+            Self::Off => 0x00,
+            Self::Static => 0x01,
+            Self::Breathe => 0x0A,
+            Self::Cycle => 0x03,
+        }
+    }
+
+    fn params(self, [r, g, b]: [u8; 3]) -> [u8; 10] {
+        const PERIOD: [u8; 2] = 5000u16.to_be_bytes();
+        let mut p = [0; 10];
+        match self {
+            Self::Off => {}
+            Self::Static => p[..3].copy_from_slice(&[r, g, b]),
+            Self::Breathe => {
+                p[..5].copy_from_slice(&[r, g, b, PERIOD[0], PERIOD[1]]);
+                p[6] = 100;
+            }
+            Self::Cycle => {
+                p[5..7].copy_from_slice(&PERIOD);
+                p[7] = 100;
+            }
+        }
+        p
+    }
+}
+
+/// A single number that can be changed on a device.
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize,
+)]
+#[serde(rename_all = "snake_case")]
+pub enum Setting {
+    Dpi,
+    /// 0 up to `Device::brightness_max`.
+    Brightness,
+    /// 0 to 100.
+    Sidetone,
+    /// Minutes, 0 for never.
+    AutoOff,
+}
+
+impl Setting {
+    pub const ALL: [Setting; 4] = [Self::Dpi, Self::Brightness, Self::Sidetone, Self::AutoOff];
+
+    fn feature(self) -> u16 {
+        match self {
+            Self::Dpi => feature::ADJUSTABLE_DPI,
+            Self::Brightness => feature::BRIGHTNESS,
+            Self::Sidetone => feature::SIDETONE,
+            Self::AutoOff => feature::ADC,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct EqualizerInfo {
+    pub min: i8,
+    pub max: i8,
+    pub bands_hz: Vec<u16>,
+}
+
+pub struct Device {
+    pub path: PathBuf,
+    pub name: String,
+    pub kind: Kind,
+    pub dpi_steps: Vec<u16>,
+    pub zones: Vec<Zone>,
+    pub brightness_max: u16,
+    pub firmware: Option<String>,
+    file: File,
+    features: HashMap<u16, u8>,
+    /// Whether the last request got a reply.
+    answering: bool,
+}
+
+/// Every Logitech hidraw node that can carry HID++ long reports.
+pub fn candidates() -> Vec<PathBuf> {
+    let Ok(dir) = fs::read_dir("/sys/class/hidraw") else {
+        return vec![];
+    };
+    let mut found: Vec<PathBuf> = dir
+        .flatten()
+        .filter(|e| {
+            let dev = e.path().join("device");
+            let uevent = fs::read_to_string(dev.join("uevent")).unwrap_or_default();
+            let descriptor = fs::read(dev.join("report_descriptor")).unwrap_or_default();
+            uevent.contains(":0000046D:") && descriptor.windows(2).any(|w| w == [0x85, LONG])
+        })
+        .map(|e| Path::new("/dev").join(e.file_name()))
+        .collect();
+    found.sort();
+    found
+}
+
+impl Device {
+    /// Fails for receivers, sleeping devices and anything not speaking HID++ 2.0.
+    pub fn open(path: &Path) -> Result<Self> {
+        let file = OpenOptions::new()
+            .read(true)
+            .write(true)
+            .custom_flags(libc::O_NONBLOCK)
+            .open(path)
+            .with_context(|| format!("cannot open {}", path.display()))?;
+        let mut dev = Device {
+            path: path.into(),
+            name: String::new(),
+            kind: Kind::Other,
+            dpi_steps: vec![],
+            zones: vec![],
+            brightness_max: 100,
+            firmware: None,
+            file,
+            features: HashMap::new(),
+            answering: true,
+        };
+        for id in feature::ALL {
+            let [hi, lo] = id.to_be_bytes();
+            let index = dev.request(0, 0, &[hi, lo])?[0];
+            if index != 0 {
+                dev.features.insert(id, index);
+            }
+        }
+        dev.read_name()?;
+        dev.dpi_steps = dev.read_dpi_steps().unwrap_or_default();
+        dev.zones = dev.read_zones().unwrap_or_default();
+        dev.firmware = dev.read_firmware().ok().flatten();
+        if let Ok(r) = dev.call(feature::BRIGHTNESS, 0, &[]) {
+            dev.brightness_max = u16::from_be_bytes([r[0], r[1]]);
+        }
+        Ok(dev)
+    }
+
+    fn request(&mut self, index: u8, function: u8, params: &[u8]) -> Result<[u8; 16]> {
+        let mut reply = self.exchange(index, function, params)?;
+        if reply.is_none() && self.answering {
+            // Sleeping wireless devices often miss the request that wakes them.
+            reply = self.exchange(index, function, params)?;
+        }
+        self.answering = reply.is_some();
+        reply.context("device did not answer")
+    }
+
+    /// Sends one request. Returns `None` if there is no reply in time.
+    fn exchange(&mut self, index: u8, function: u8, params: &[u8]) -> Result<Option<[u8; 16]>> {
+        let mut buf = [0u8; 64];
+        while matches!(self.file.read(&mut buf), Ok(n) if n > 0) {} // drop stale input
+
+        let call = function << 4 | SOFTWARE_ID;
+        let mut msg = [0u8; LONG_LEN];
+        msg[..4].copy_from_slice(&[LONG, 0xFF, index, call]);
+        msg[4..4 + params.len()].copy_from_slice(params);
+        self.file.write_all(&msg)?;
+
+        let deadline = Instant::now() + TIMEOUT;
+        loop {
+            let left = deadline.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                return Ok(None);
+            }
+            let mut pfd = libc::pollfd {
+                fd: self.file.as_raw_fd(),
+                events: libc::POLLIN,
+                revents: 0,
+            };
+            // SAFETY: pfd is one valid pollfd that outlives the call.
+            let ready = unsafe { libc::poll(&mut pfd, 1, left.as_millis() as i32 + 1) };
+            if ready <= 0 {
+                continue;
+            }
+            if pfd.revents & (libc::POLLERR | libc::POLLHUP) != 0 {
+                bail!("device disconnected");
+            }
+            let n = match self.file.read(&mut buf) {
+                Ok(n) => n,
+                Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => continue,
+                Err(e) => return Err(e.into()),
+            };
+            if n < 7 || !matches!(buf[0], 0x10 | LONG) {
+                continue;
+            }
+            if buf[2] == index && buf[3] == call {
+                let mut out = [0; 16];
+                let len = n.min(LONG_LEN) - 4;
+                out[..len].copy_from_slice(&buf[4..4 + len]);
+                return Ok(Some(out));
+            }
+            if matches!(buf[2], 0x8F | 0xFF) && buf[3] == index && buf[4] == call {
+                bail!("device refused request (error {:#04x})", buf[5]);
+            }
+        }
+    }
+
+    fn call(&mut self, id: u16, function: u8, params: &[u8]) -> Result<[u8; 16]> {
+        let index = *self
+            .features
+            .get(&id)
+            .ok_or_else(|| anyhow!("feature {id:#06x} not supported"))?;
+        self.request(index, function, params)
+    }
+
+    pub fn responds(&mut self) -> bool {
+        self.call(feature::NAME, 0, &[]).is_ok()
+    }
+
+    fn read_name(&mut self) -> Result<()> {
+        let len = self.call(feature::NAME, 0, &[])?[0] as usize;
+        let mut raw = Vec::new();
+        while raw.len() < len {
+            raw.extend(self.call(feature::NAME, 1, &[raw.len() as u8])?);
+        }
+        raw.truncate(len);
+        self.name = String::from_utf8_lossy(&raw)
+            .trim_matches(['\0', ' '])
+            .to_string();
+        self.kind = match self.call(feature::NAME, 2, &[])?[0] {
+            0 => Kind::Keyboard,
+            3 => Kind::Mouse,
+            8 => Kind::Headset,
+            _ => Kind::Other,
+        };
+        Ok(())
+    }
+
+    pub fn battery(&mut self) -> Option<Battery> {
+        if let Ok(r) = self.call(feature::UNIFIED_BATTERY, 1, &[]) {
+            return Some(Battery {
+                percent: r[0],
+                charging: matches!(r[2], 1..=3),
+            });
+        }
+        if let Ok(r) = self.call(feature::BATTERY_VOLTAGE, 0, &[]) {
+            let percent = voltage_to_percent(u16::from_be_bytes([r[0], r[1]]));
+            return Some(Battery {
+                percent,
+                charging: r[2] & 0x80 != 0,
+            });
+        }
+        // Headsets report raw battery voltage, and an error while switched off.
+        if let Ok(r) = self.call(feature::ADC, 0, &[]) {
+            let percent = voltage_to_percent(u16::from_be_bytes([r[0], r[1]]));
+            return (r[2] & 1 != 0).then_some(Battery {
+                percent,
+                charging: r[2] & 2 != 0,
+            });
+        }
+        let r = self.call(feature::BATTERY_STATUS, 0, &[]).ok()?;
+        Some(Battery {
+            percent: r[0],
+            charging: matches!(r[2], 1..=4),
+        })
+    }
+
+    /// Runs `changed` whenever a button on the device changes its DPI, profile or
+    /// brightness. Blocks until the device is unplugged or `changed` returns false.
+    pub fn watcher(&self) -> impl FnOnce(&dyn Fn() -> bool) + Send + 'static {
+        let path = self.path.clone();
+        let indexes: Vec<u8> = [
+            feature::ONBOARD_PROFILES,
+            feature::ADJUSTABLE_DPI,
+            feature::BRIGHTNESS,
+        ]
+        .iter()
+        .filter_map(|id| self.features.get(id).copied())
+        .collect();
+        move |changed| {
+            let Ok(mut file) = File::open(path) else {
+                return;
+            };
+            let mut buf = [0u8; 64];
+            while let Ok(n) = file.read(&mut buf) {
+                // Events carry software ID 0; replies carry the ID of whoever asked.
+                let event = n >= 7
+                    && matches!(buf[0], 0x10 | LONG)
+                    && buf[3] & 0x0F == 0
+                    && indexes.contains(&buf[2]);
+                if n == 0 || event && !changed() {
+                    return;
+                }
+            }
+        }
+    }
+
+    /// USB product ID, from the kernel's "HID_ID=0003:0000046D:00000ABA".
+    pub fn product_id(&self) -> Option<u16> {
+        let uevent = Path::new("/sys/class/hidraw")
+            .join(self.path.file_name()?)
+            .join("device/uevent");
+        let text = fs::read_to_string(uevent).ok()?;
+        let id = text
+            .lines()
+            .find_map(|l| l.strip_prefix("HID_ID="))?
+            .rsplit(':')
+            .next()?;
+        u32::from_str_radix(id, 16).ok()?.try_into().ok()
+    }
+
+    pub fn supports(&self, setting: Setting) -> bool {
+        self.features.contains_key(&setting.feature())
+    }
+
+    pub fn get(&mut self, setting: Setting) -> Result<u16> {
+        let id = setting.feature();
+        Ok(match setting {
+            Setting::Dpi => {
+                let r = self.call(id, 2, &[0])?;
+                let current = u16::from_be_bytes([r[1], r[2]]);
+                if current == 0 {
+                    u16::from_be_bytes([r[3], r[4]])
+                } else {
+                    current
+                }
+            }
+            Setting::Brightness => {
+                let r = self.call(id, 1, &[])?;
+                u16::from_be_bytes([r[0], r[1]])
+            }
+            Setting::Sidetone => self.call(id, 0, &[])?[0].into(),
+            Setting::AutoOff => self.call(id, 1, &[])?[0].into(),
+        })
+    }
+
+    /// Returns the value really used, which is the nearest one the device supports.
+    pub fn set(&mut self, setting: Setting, value: u16) -> Result<u16> {
+        let value = match setting {
+            Setting::Dpi => *self
+                .dpi_steps
+                .iter()
+                .min_by_key(|s| s.abs_diff(value))
+                .context("DPI is not adjustable")?,
+            Setting::Brightness => value.min(self.brightness_max),
+            Setting::Sidetone => value.min(100),
+            Setting::AutoOff => value.min(255),
+        };
+        let [hi, lo] = value.to_be_bytes();
+        let id = setting.feature();
+        match setting {
+            Setting::Dpi => self.call(id, 3, &[0, hi, lo])?,
+            Setting::Brightness => self.call(id, 2, &[hi, lo])?,
+            Setting::Sidetone => self.call(id, 1, &[lo])?,
+            Setting::AutoOff => self.call(id, 2, &[lo])?,
+        };
+        if setting == Setting::Brightness {
+            return self.get(setting); // keyboards round it to one of a few levels
+        }
+        Ok(value)
+    }
+
+    pub fn equalizer_info(&mut self) -> Result<EqualizerInfo> {
+        let r = self.call(feature::EQUALIZER, 0, &[])?;
+        let (count, range) = (r[0] as usize, r[1] as i8);
+        let mut bands_hz = Vec::new();
+        while bands_hz.len() < count {
+            let page = self.call(feature::EQUALIZER, 1, &[bands_hz.len() as u8])?;
+            bands_hz.extend(
+                page[1..15]
+                    .as_chunks()
+                    .0
+                    .iter()
+                    .map(|c| u16::from_be_bytes(*c)),
+            );
+        }
+        bands_hz.truncate(count);
+        Ok(EqualizerInfo {
+            min: if r[3] == 0 { -range } else { r[3] as i8 },
+            max: if r[4] == 0 { range } else { r[4] as i8 },
+            bands_hz,
+        })
+    }
+
+    /// Gain per band in dB.
+    pub fn equalizer(&mut self, bands: usize) -> Result<Vec<i8>> {
+        let r = self.call(feature::EQUALIZER, 2, &[0])?;
+        Ok(r.iter().take(bands).map(|b| *b as i8).collect())
+    }
+
+    pub fn set_equalizer(&mut self, levels: &[i8]) -> Result<()> {
+        let mut msg = vec![2];
+        msg.extend(levels.iter().take(15).map(|l| *l as u8));
+        self.call(feature::EQUALIZER, 3, &msg)?;
+        Ok(())
+    }
+
+    fn read_firmware(&mut self) -> Result<Option<String>> {
+        for i in 0..self.call(feature::FIRMWARE, 0, &[])?[0] {
+            let r = self.call(feature::FIRMWARE, 1, &[i])?;
+            if r[0] & 0x0F == 0 {
+                return Ok(Some(firmware_version(&r)));
+            }
+        }
+        Ok(None)
+    }
+
+    /// Polling rate in Hz.
+    pub fn report_rate(&mut self) -> Option<u16> {
+        let ms = self.call(feature::REPORT_RATE, 1, &[]).ok()?[0];
+        (ms > 0).then(|| 1000 / u16::from(ms))
+    }
+
+    fn read_dpi_steps(&mut self) -> Result<Vec<u16>> {
+        let mut raw = Vec::new();
+        for page in 0..16 {
+            raw.extend_from_slice(&self.call(feature::ADJUSTABLE_DPI, 1, &[0, 0, page])?[1..15]);
+            if raw.ends_with(&[0, 0]) {
+                break;
+            }
+        }
+        Ok(parse_dpi_steps(&raw))
+    }
+
+    fn read_zones(&mut self) -> Result<Vec<Zone>> {
+        // 0x8071 answers everything through function 0 and shifts zone info by a byte.
+        let rgb = self.features.contains_key(&feature::RGB_EFFECTS);
+        let (id, zone_fn, effect_fn, shift) = if rgb {
+            (feature::RGB_EFFECTS, 0, 0, 1)
+        } else {
+            (feature::COLOR_LED, 1, 2, 0)
+        };
+        let count = if rgb {
+            self.call(id, 0, &[0xFF, 0xFF, 0])?[2]
+        } else {
+            self.call(id, 0, &[])?[0]
+        };
+        let mut zones = Vec::new();
+        for index in 0..count {
+            let r = self.call(id, zone_fn, &[index, 0xFF, 0])?;
+            let name = match u16::from_be_bytes([r[1 + shift], r[2 + shift]]) {
+                1 => "Primary",
+                2 => "Logo",
+                3 => "Left",
+                4 => "Right",
+                _ => "Lighting",
+            };
+            let mut effects = Vec::new();
+            for e in 0..r[3 + shift] {
+                let r = self.call(id, effect_fn, &[index, e, 0])?;
+                effects.push((e, u16::from_be_bytes([r[2], r[3]])));
+            }
+            zones.push(Zone {
+                index,
+                name,
+                effects,
+            });
+        }
+        Ok(zones)
+    }
+
+    /// Apply one effect to every zone, until the device loses power.
+    pub fn set_lighting(&mut self, effect: Effect, color: [u8; 3]) -> Result<()> {
+        let rgb = self.features.contains_key(&feature::RGB_EFFECTS);
+        if rgb {
+            // Set (1) full software control (3), leaving idle dimming to the device (5).
+            self.call(feature::RGB_EFFECTS, 5, &[1, 3, 5])?;
+        } else {
+            self.call(feature::COLOR_LED, 8, &[1])?;
+        }
+        for zone in self.zones.clone() {
+            let Some((slot, _)) = zone.effects.iter().find(|(_, id)| *id == effect.id()) else {
+                continue;
+            };
+            let mut msg = vec![zone.index, *slot];
+            msg.extend(effect.params(color));
+            if rgb {
+                msg.push(1); // apply now, in RAM only
+                self.call(feature::RGB_EFFECTS, 1, &msg)?;
+            } else {
+                self.call(feature::COLOR_LED, 3, &msg)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Hand lighting back to the profile stored on the device.
+    pub fn release_lighting(&mut self) -> Result<()> {
+        if !self.features.contains_key(&feature::RGB_EFFECTS) {
+            self.call(feature::COLOR_LED, 8, &[0])?;
+            return Ok(());
+        }
+        // The G915 takes control back if an effect was set moments ago, so check.
+        for _ in 0..5 {
+            self.call(feature::RGB_EFFECTS, 5, &[1, 0, 0])?;
+            std::thread::sleep(Duration::from_millis(100));
+            if self.call(feature::RGB_EFFECTS, 5, &[0])?[1] == 0 {
+                return Ok(());
+            }
+        }
+        bail!("lighting could not be handed back")
+    }
+}
+
+fn firmware_version(r: &[u8; 16]) -> String {
+    let build = u16::from_be_bytes([r[6], r[7]]);
+    let version = format!("{:02X}.{:02X}", r[4], r[5]);
+    if build == 0 {
+        version
+    } else {
+        format!("{version}.B{build:04X}")
+    }
+}
+
+/// Values are literal DPIs, except 0b111 in the top bits: "step by N up to the next value".
+fn parse_dpi_steps(raw: &[u8]) -> Vec<u16> {
+    let mut steps: Vec<u16> = Vec::new();
+    let mut words = raw.as_chunks().0.iter().map(|c| u16::from_be_bytes(*c));
+    while let Some(word) = words.next().filter(|w| *w != 0) {
+        if word >> 13 == 0b111 {
+            let step = word & 0x1FFF;
+            let (Some(&from), Some(to)) = (steps.last(), words.next()) else {
+                break;
+            };
+            if step == 0 || to <= from {
+                break;
+            }
+            steps.extend((from..=to).step_by(step as usize).skip(1));
+        } else {
+            steps.push(word);
+        }
+    }
+    steps
+}
+
+fn voltage_to_percent(mv: u16) -> u8 {
+    const CURVE: [(u16, u8); 13] = [
+        (4186, 100),
+        (4067, 90),
+        (3989, 80),
+        (3922, 70),
+        (3859, 60),
+        (3811, 50),
+        (3778, 40),
+        (3751, 30),
+        (3717, 20),
+        (3671, 10),
+        (3646, 5),
+        (3579, 2),
+        (3500, 0),
+    ];
+    if mv >= CURVE[0].0 {
+        return 100;
+    }
+    for pair in CURVE.windows(2) {
+        let ((hi_mv, hi), (lo_mv, lo)) = (pair[0], pair[1]);
+        if mv >= lo_mv {
+            let share = f32::from(mv - lo_mv) / f32::from(hi_mv - lo_mv);
+            return (f32::from(lo) + share * f32::from(hi - lo)).round() as u8;
+        }
+    }
+    0
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn dpi_ranges_expand() {
+        assert_eq!(
+            parse_dpi_steps(&[0, 100, 0xE0, 50, 0, 250, 0, 0]),
+            [100, 150, 200, 250]
+        );
+        assert_eq!(parse_dpi_steps(&[1, 0x90, 3, 0x20, 0, 0]), [400, 800]);
+        assert_eq!(parse_dpi_steps(&[0, 100, 0xE0, 0, 0, 250]), [100]); // zero step must not hang
+    }
+
+    #[test]
+    fn voltage_curve() {
+        assert_eq!(voltage_to_percent(4041), 87); // what Solaar shows for the same reading
+        assert_eq!(
+            (voltage_to_percent(5000), voltage_to_percent(3000)),
+            (100, 0)
+        );
+    }
+
+    #[test]
+    fn firmware_matches_solaar() {
+        let g502 = [
+            0, 0x55, 0x31, 0, 0x74, 0, 0, 5, 1, 0xC0, 0x8B, 0, 0, 0, 0, 0,
+        ];
+        assert_eq!(firmware_version(&g502), "74.00.B0005");
+    }
+
+    #[test]
+    fn effect_payloads() {
+        assert_eq!(
+            Effect::Static.params([1, 2, 3]),
+            [1, 2, 3, 0, 0, 0, 0, 0, 0, 0]
+        );
+        assert_eq!(
+            Effect::Breathe.params([1, 2, 3]),
+            [1, 2, 3, 0x13, 0x88, 0, 100, 0, 0, 0]
+        );
+        assert_eq!(
+            Effect::Cycle.params([1, 2, 3]),
+            [0, 0, 0, 0, 0, 0x13, 0x88, 100, 0, 0]
+        );
+    }
+}

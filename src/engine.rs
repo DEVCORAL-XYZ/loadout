@@ -1,0 +1,461 @@
+//! Background thread that owns the devices and applies the active profile.
+
+use crate::config::{Config, Lighting, Target};
+use crate::games::{self, Process};
+use crate::hidpp::{self, Battery, Device, EqualizerInfo, Kind, Setting};
+use crate::mic::OpenMic;
+use std::collections::btree_map::Entry;
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::path::PathBuf;
+use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
+use std::thread::JoinHandle;
+use std::time::{Duration, Instant};
+
+const TICK: Duration = Duration::from_secs(2);
+const BATTERY_EVERY: Duration = Duration::from_secs(30);
+const RETRY_EVERY: Duration = Duration::from_secs(10);
+const RESTORE_ATTEMPTS: usize = 4;
+
+const NOT_ALLOWED: &str = "Loadout is not allowed to talk to your Logitech gear. \
+    Install its udev rule, then replug the device.";
+
+/// Sent to the engine.
+pub enum Msg {
+    Config(Config),
+    /// A button on this device changed something.
+    Changed(PathBuf),
+    Quit,
+}
+
+/// One device, as shown in the window.
+#[derive(Clone, Debug, PartialEq)]
+pub struct GearInfo {
+    pub full_name: String,
+    pub name: String,
+    pub kind: Kind,
+    pub online: bool,
+    pub battery: Option<Battery>,
+    pub firmware: Option<String>,
+    pub polling_hz: Option<u16>,
+    pub has_lighting: bool,
+    pub dpi_max: Option<u16>,
+    pub brightness_max: u16,
+    /// What the device is set to now.
+    pub values: BTreeMap<Setting, u16>,
+    pub equalizer: Option<(EqualizerInfo, Vec<i8>)>,
+}
+
+impl GearInfo {
+    pub fn value(&self, setting: Setting) -> Option<u16> {
+        self.values.get(&setting).copied()
+    }
+}
+
+/// Everything the window needs to show.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Snapshot {
+    pub gear: Vec<GearInfo>,
+    pub active: usize,
+    pub game: Option<String>,
+    pub notice: Option<String>,
+}
+
+/// Something we changed, and what to put back afterwards.
+struct Override<T> {
+    original: T,
+    /// `None` when it has to be sent again.
+    sent: Option<T>,
+}
+
+impl<T> Override<T> {
+    fn new(original: T) -> Self {
+        Override {
+            original,
+            sent: None,
+        }
+    }
+}
+
+/// A connected device and what we have done to it.
+struct Slot {
+    dev: Device,
+    online: bool,
+    battery: Option<Battery>,
+    polling_hz: Option<u16>,
+    values: BTreeMap<Setting, u16>,
+    equalizer: Option<(EqualizerInfo, Vec<i8>)>,
+    changed: BTreeMap<Setting, Override<u16>>,
+    changed_equalizer: Option<Override<Vec<i8>>>,
+    lighting: Option<Lighting>,
+    lighting_lost: bool,
+    mic: Option<OpenMic>,
+}
+
+impl Slot {
+    fn new(dev: Device) -> Self {
+        let mut slot = Slot {
+            dev,
+            online: false,
+            battery: None,
+            polling_hz: None,
+            values: BTreeMap::new(),
+            equalizer: None,
+            changed: BTreeMap::new(),
+            changed_equalizer: None,
+            lighting: None,
+            lighting_lost: false,
+            mic: None,
+        };
+        slot.refresh();
+        slot
+    }
+
+    /// Checks whether the device is awake and reads its current state.
+    fn refresh(&mut self) {
+        let was_online = self.online;
+        self.battery = self.dev.battery();
+        // A headset's dongle answers even when the headset is off.
+        self.online =
+            self.battery.is_some() || (self.dev.kind != Kind::Headset && self.dev.responds());
+        if !self.online {
+            return;
+        }
+        if !was_online {
+            // It may have lost power, so send everything again.
+            self.changed.values_mut().for_each(|c| c.sent = None);
+            self.changed_equalizer
+                .iter_mut()
+                .for_each(|c| c.sent = None);
+            self.lighting_lost = self.lighting.is_some();
+        }
+        self.polling_hz = self.dev.report_rate();
+        self.read_values(&Setting::ALL);
+        self.equalizer = self.read_equalizer().ok();
+    }
+
+    fn read_equalizer(&mut self) -> anyhow::Result<(EqualizerInfo, Vec<i8>)> {
+        let info = match self.equalizer.take() {
+            Some((info, _)) => info, // never changes, so read it once
+            None => self.dev.equalizer_info()?,
+        };
+        let levels = self.dev.equalizer(info.bands_hz.len())?;
+        Ok((info, levels))
+    }
+
+    /// Keeps the mic open while the profile wants your voice played back.
+    fn keep_mic_open(&mut self, target: &Target) -> anyhow::Result<()> {
+        let level = target.values.get(&Setting::Sidetone).copied().unwrap_or(0);
+        if !self.online || level == 0 || !self.dev.supports(Setting::Sidetone) {
+            self.mic = None;
+        } else if !self.mic.as_mut().is_some_and(OpenMic::is_running) {
+            self.mic = None;
+            self.mic = Some(OpenMic::start(self.dev.product_id().unwrap_or_default())?);
+        }
+        Ok(())
+    }
+
+    fn read_values(&mut self, settings: &[Setting]) {
+        for &setting in settings {
+            if self.dev.supports(setting)
+                && let Ok(value) = self.dev.get(setting)
+            {
+                self.values.insert(setting, value);
+            }
+        }
+    }
+
+    /// Sends whatever differs from the target, and puts back what it no longer asks for.
+    fn apply(&mut self, target: &Target) -> anyhow::Result<()> {
+        for setting in Setting::ALL {
+            if self.dev.supports(setting) {
+                self.apply_value(setting, target.values.get(&setting).copied())?;
+            }
+        }
+        self.apply_equalizer(target.equalizer.as_deref())?;
+        self.apply_lighting(target.lighting)
+    }
+
+    /// Puts everything back before quitting. Sleeping wireless devices often miss
+    /// the first request, so this asks more than once.
+    fn restore(&mut self) {
+        for _ in 0..RESTORE_ATTEMPTS {
+            match self.apply(&Target::default()) {
+                Ok(()) => return,
+                Err(e) => eprintln!("Restoring {}: {e:#}", short_name(&self.dev.name)),
+            }
+        }
+    }
+
+    fn apply_value(&mut self, setting: Setting, want: Option<u16>) -> anyhow::Result<()> {
+        let Some(want) = want else {
+            if let Some(change) = self.changed.get(&setting) {
+                let restored = self.dev.set(setting, change.original)?;
+                self.values.insert(setting, restored);
+                self.changed.remove(&setting);
+            }
+            return Ok(());
+        };
+        let change = match self.changed.entry(setting) {
+            Entry::Occupied(entry) => entry.into_mut(),
+            Entry::Vacant(entry) => entry.insert(Override::new(self.dev.get(setting)?)),
+        };
+        if change.sent != Some(want) {
+            let used = self.dev.set(setting, want)?;
+            self.values.insert(setting, used);
+            change.sent = Some(want);
+        }
+        Ok(())
+    }
+
+    fn apply_equalizer(&mut self, want: Option<&[i8]>) -> anyhow::Result<()> {
+        let Some((info, levels)) = &mut self.equalizer else {
+            return Ok(());
+        };
+        if let Some(want) = want.filter(|w| w.len() == info.bands_hz.len()) {
+            let change = self
+                .changed_equalizer
+                .get_or_insert_with(|| Override::new(levels.clone()));
+            if change.sent.as_deref() != Some(want) {
+                self.dev.set_equalizer(want)?;
+                change.sent = Some(want.to_vec());
+                *levels = want.to_vec();
+            }
+        } else if let Some(change) = &self.changed_equalizer {
+            self.dev.set_equalizer(&change.original)?;
+            levels.clone_from(&change.original);
+            self.changed_equalizer = None;
+        }
+        Ok(())
+    }
+
+    fn apply_lighting(&mut self, want: Option<Lighting>) -> anyhow::Result<()> {
+        let up_to_date = self.lighting == want && !self.lighting_lost;
+        if self.dev.zones.is_empty() || up_to_date {
+            return Ok(());
+        }
+        match want {
+            Some((effect, color)) => self.dev.set_lighting(effect, color)?,
+            None => self.dev.release_lighting()?,
+        }
+        self.lighting = want;
+        self.lighting_lost = false;
+        Ok(())
+    }
+
+    fn info(&self) -> GearInfo {
+        GearInfo {
+            full_name: self.dev.name.clone(),
+            name: short_name(&self.dev.name),
+            kind: self.dev.kind,
+            online: self.online,
+            battery: self.battery,
+            firmware: self.dev.firmware.clone(),
+            polling_hz: self.polling_hz,
+            has_lighting: !self.dev.zones.is_empty(),
+            dpi_max: self.dev.dpi_steps.last().copied(),
+            brightness_max: self.dev.brightness_max,
+            values: self.values.clone(),
+            equalizer: self.equalizer.clone(),
+        }
+    }
+}
+
+/// Starts the engine. `publish` runs on its thread whenever there is something new to show.
+pub fn start(
+    config: Config,
+    warning: Option<String>,
+    publish: impl Fn(Snapshot) + Send + 'static,
+) -> (Sender<Msg>, JoinHandle<()>) {
+    let (tx, inbox) = channel();
+    let engine = Engine {
+        config,
+        save_error: warning,
+        inbox,
+        events: tx.clone(),
+        slots: Vec::new(),
+        retry_at: HashMap::new(),
+        processes: Vec::new(),
+        permission_denied: false,
+        next_tick: Instant::now(),
+        next_battery: Instant::now() + BATTERY_EVERY,
+    };
+    (tx, std::thread::spawn(move || engine.run(publish)))
+}
+
+struct Engine {
+    config: Config,
+    save_error: Option<String>,
+    inbox: Receiver<Msg>,
+    /// Handed to device watchers, so they can report button presses.
+    events: Sender<Msg>,
+    slots: Vec<Slot>,
+    /// Devices that could not be opened, and when to try them again.
+    retry_at: HashMap<PathBuf, Instant>,
+    processes: Vec<Process>,
+    permission_denied: bool,
+    next_tick: Instant,
+    next_battery: Instant,
+}
+
+impl Engine {
+    fn run(mut self, publish: impl Fn(Snapshot)) {
+        let mut last = Snapshot::default();
+        while self.handle_messages() {
+            if Instant::now() >= self.next_tick {
+                self.next_tick = Instant::now() + TICK;
+                self.processes = games::running();
+                self.find_devices();
+                self.refresh_devices();
+            }
+            let snapshot = self.apply_profile();
+            if snapshot != last {
+                if let Some(notice) = &snapshot.notice
+                    && snapshot.notice != last.notice
+                {
+                    eprintln!("{notice}");
+                }
+                last = snapshot.clone();
+                publish(snapshot);
+            }
+        }
+        for slot in &mut self.slots {
+            slot.restore();
+        }
+    }
+
+    /// Waits for messages until the next tick. Returns false when it is time to quit.
+    fn handle_messages(&mut self) -> bool {
+        let wait = self.next_tick.saturating_duration_since(Instant::now());
+        let mut message = self.inbox.recv_timeout(wait);
+        // Dragging a slider sends many configs; only the newest matters.
+        let mut newest = None;
+        let mut changed = HashSet::new();
+        let keep_going = loop {
+            match message {
+                Ok(Msg::Config(config)) => newest = Some(config),
+                Ok(Msg::Changed(path)) => {
+                    changed.insert(path);
+                }
+                Ok(Msg::Quit) | Err(RecvTimeoutError::Disconnected) => break false,
+                Err(RecvTimeoutError::Timeout) => break true,
+            }
+            message = self.inbox.recv_timeout(Duration::ZERO);
+        };
+        if let Some(config) = newest {
+            let result = config.save();
+            self.save_error = result
+                .err()
+                .map(|e| format!("Could not save your profiles: {e:#}"));
+            self.config = config;
+        }
+        for slot in &mut self.slots {
+            if changed.contains(&slot.dev.path) {
+                slot.read_values(&[Setting::Dpi, Setting::Brightness]);
+            }
+        }
+        keep_going
+    }
+
+    /// Opens newly connected devices and forgets unplugged ones.
+    fn find_devices(&mut self) {
+        let now = Instant::now();
+        let paths = hidpp::candidates();
+        self.slots.retain(|s| paths.contains(&s.dev.path));
+        self.retry_at.retain(|path, _| paths.contains(path));
+        for path in paths {
+            let known = self.slots.iter().any(|s| s.dev.path == path);
+            let too_soon = self.retry_at.get(&path).is_some_and(|at| now < *at);
+            if known || too_soon {
+                continue;
+            }
+            match Device::open(&path) {
+                Ok(dev) => {
+                    let watch = dev.watcher();
+                    let events = self.events.clone();
+                    std::thread::spawn(move || {
+                        watch(&|| events.send(Msg::Changed(path.clone())).is_ok());
+                    });
+                    self.slots.push(Slot::new(dev));
+                }
+                Err(e) => {
+                    self.permission_denied |= is_permission_denied(&e);
+                    self.retry_at.insert(path, now + RETRY_EVERY);
+                }
+            }
+        }
+        self.slots.sort_by_key(|s| s.dev.kind as u8);
+    }
+
+    fn refresh_devices(&mut self) {
+        let battery_due = Instant::now() >= self.next_battery;
+        if battery_due {
+            self.next_battery = Instant::now() + BATTERY_EVERY;
+        }
+        for slot in &mut self.slots {
+            if battery_due || !slot.online {
+                slot.refresh();
+            } else {
+                // In case a mouse doesn't announce changes.
+                slot.read_values(&[Setting::Dpi]);
+            }
+        }
+    }
+
+    /// Brings every device in line with the active profile and reports the result.
+    fn apply_profile(&mut self) -> Snapshot {
+        let (active, game) = self.config.active(&self.processes);
+        let mut notice = self.save_error.clone();
+        for slot in &mut self.slots {
+            let target = self.config.target(active, &slot.dev.name);
+            if slot.online
+                && let Err(e) = slot.apply(&target)
+            {
+                notice = Some(format!("{}: {e:#}", short_name(&slot.dev.name)));
+                slot.online = false; // checked again, then re-applied, on the next tick
+            }
+            if let Err(e) = slot.keep_mic_open(&target) {
+                let name = short_name(&slot.dev.name);
+                notice = Some(format!("{name} can't play your voice back: {e:#}"));
+            }
+        }
+        if self.slots.is_empty() && self.permission_denied {
+            notice = Some(NOT_ALLOWED.into());
+        }
+        Snapshot {
+            gear: self.slots.iter().map(Slot::info).collect(),
+            active,
+            game: game.map(|g| g.name.clone()),
+            notice,
+        }
+    }
+}
+
+fn is_permission_denied(error: &anyhow::Error) -> bool {
+    error
+        .downcast_ref::<std::io::Error>()
+        .is_some_and(|e| e.kind() == std::io::ErrorKind::PermissionDenied)
+}
+
+/// "G915 TKL LIGHTSPEED Wireless RGB Mechanical Gaming Keyboard" -> "G915 TKL"
+fn short_name(name: &str) -> String {
+    const FILLER: [&str; 9] = [
+        "LIGHTSPEED",
+        "Wireless",
+        "RGB",
+        "Mechanical",
+        "Gaming",
+        "Keyboard",
+        "Mouse",
+        "Headset",
+        "Logitech",
+    ];
+    let short: Vec<&str> = name
+        .split_whitespace()
+        .filter(|w| !FILLER.contains(w))
+        .collect();
+    if short.is_empty() {
+        name.into()
+    } else {
+        short.join(" ")
+    }
+}

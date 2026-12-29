@@ -1,0 +1,517 @@
+export global Theme {
+    out property <string> font: "Inter";
+    out property <color> text: #f2f4f8;
+    out property <color> text-dim: #98a0b0;
+    out property <color> live: #5fe3a1;
+    out property <color> unlit: #6b7285;
+}
+
+// Lighting effects. The same order as EFFECTS in src/ui.rs.
+export global Effects {
+    out property <int> default: 0;
+    out property <int> solid: 1;
+    out property <int> breathe: 2;
+    out property <int> cycle: 3;
+    out property <int> off: 4;
+}
+
+// Anything that can be clicked, or pressed with Enter or Space.
+export component Clickable inherits Rectangle {
+    in property <string> label;
+    out property <bool> has-hover: touch.has-hover;
+    out property <bool> has-focus: focus.has-focus;
+    callback clicked;
+    accessible-role: button;
+    accessible-label: label;
+    accessible-action-default => { root.clicked(); }
+
+    focus := FocusScope {
+        key-pressed(e) => {
+            if e.text == Key.Return || e.text == " " {
+                root.clicked();
+                return accept;
+            }
+            reject
+        }
+    }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    @children
+}
+
+export component Button inherits Clickable {
+    in property <string> text;
+    in property <bool> primary;
+    in property <bool> flat;
+    in property <bool> small;
+    in property <color> accent: #7c5cff;
+    height: small ? 26px : 36px;
+    min-width: caption.preferred-width + (small ? 18px : 28px);
+    horizontal-stretch: 0;
+    border-radius: 9px;
+    background: primary ? (root.has-hover ? accent.brighter(0.15) : accent) : root.has-hover ? #2a2e39 : flat ? transparent : #1d2029;
+    border-width: root.has-focus ? 2px : 0px;
+    border-color: Theme.text;
+    animate background { duration: 140ms; }
+    label: text;
+
+    caption := Text {
+        x: flat ? 12px : (parent.width - self.width) / 2;
+        text: root.text;
+        font-weight: 600;
+        font-size: small ? 12px : 13px;
+        color: primary && (accent.red * 0.3 + accent.green * 0.59 + accent.blue * 0.11 > 140) ? #0a0b0f : Theme.text;
+    }
+}
+
+export component SwitchRow inherits Rectangle {
+    in property <string> text;
+    in-out property <bool> checked;
+    callback toggled;
+    height: 32px;
+    accessible-role: switch;
+    accessible-label: text;
+    accessible-checkable: true;
+    accessible-checked: checked;
+    function flip() { root.checked = !root.checked; root.toggled(); }
+    accessible-action-default => { flip(); }
+
+    focus := FocusScope {
+        key-pressed(e) => {
+            if e.text == Key.Return || e.text == " " { flip(); return accept; }
+            reject
+        }
+    }
+
+    TouchArea {
+        mouse-cursor: pointer;
+        clicked => { flip(); }
+    }
+
+    Text {
+        x: 0;
+        text: root.text;
+        color: Theme.text;
+        font-size: 12px;
+    }
+
+    Rectangle {
+        x: parent.width - self.width;
+        width: 36px;
+        height: 20px;
+        border-radius: 10px;
+        background: checked ? Theme.live : #333845;
+        border-width: focus.has-focus ? 2px : 0px;
+        border-color: Theme.text;
+        animate background { duration: 160ms; }
+
+        Rectangle {
+            x: checked ? 19px : 3px;
+            width: 14px;
+            height: 14px;
+            border-radius: 7px;
+            background: checked ? #0a0b0f : #c5cad6;
+            animate x {
+                duration: 180ms;
+                easing: ease-out-back;
+            }
+        }
+    }
+}
+
+export component Segments inherits Rectangle {
+    in property <[string]> options;
+    in property <int> current;
+    in property <color> accent;
+    callback picked(int);
+    property <length> cell: (self.width - 6px) / max(1, options.length);
+    height: 36px;
+    border-radius: 10px;
+    background: #0b0c10;
+
+    Rectangle {
+        x: 3px + root.current * root.cell;
+        width: root.cell;
+        height: 30px;
+        border-radius: 8px;
+        visible: root.current >= 0;
+        background: root.accent.with-alpha(0.28);
+        border-width: 1px;
+        border-color: root.accent;
+        animate x {
+            duration: 240ms;
+            easing: ease-out-quint;
+        }
+    }
+
+    for option[i] in options: button := Clickable {
+        x: 3px + i * root.cell;
+        width: root.cell;
+        label: option;
+        clicked => { root.picked(i); }
+
+        Text {
+            text: option;
+            font-size: 12px;
+            font-weight: 600;
+            color: i == root.current || button.has-focus ? Theme.text : Theme.text-dim;
+        }
+    }
+}
+
+export component HueBar inherits VerticalLayout {
+    in property <color> color;
+    callback picked(color);
+    spacing: 16px;
+
+    HorizontalLayout {
+        spacing: 7px;
+        alignment: start;
+        for c in [#ff2d55, #ff7a1a, #ffd60a, #30e07a, #1ad1ff, #2f6bff, #8b5cff, #ffffff]: Clickable {
+            width: 26px;
+            height: 26px;
+            border-radius: 13px;
+            background: c;
+            border-width: root.color == c || self.has-focus ? 3px : 0px;
+            border-color: c == #ffffff ? #6b7285 : #ffffff;
+            label: "Preset colour";
+            clicked => { root.picked(c); }
+        }
+    }
+
+    bar := Rectangle {
+        height: 22px;
+        border-radius: 11px;
+        background: @linear-gradient(90deg, #f00 0%, #ff0 16.6%, #0f0 33.3%, #0ff 50%, #00f 66.6%, #f0f 83.3%, #f00 100%);
+        accessible-role: slider;
+        accessible-label: "Hue";
+        accessible-value: round(root.color.to-hsv().hue);
+
+        Rectangle {
+            x: clamp(root.color.to-hsv().hue / 360 * parent.width - self.width / 2, 0px, parent.width - self.width);
+            width: 22px;
+            height: 22px;
+            border-radius: 11px;
+            background: root.color;
+            border-width: 3px;
+            border-color: white;
+        }
+
+        touch := TouchArea {
+            mouse-cursor: pointer;
+            function pick() { root.picked(hsv(clamp(self.mouse-x / self.width, 0, 0.999) * 360, 1, 1)); }
+            pointer-event(e) => { if e.kind == PointerEventKind.down { pick(); } }
+            moved => { pick(); }
+        }
+    }
+}
+
+export component Track inherits Rectangle {
+    in property <float> position; // 0 to 1
+    in property <color> accent;
+    in property <bool> muted;
+    in property <string> label;
+    in property <string> value-text;
+    out property <bool> dragging: touch.pressed;
+    callback picked(float);
+    callback step(int);
+    height: 24px;
+    accessible-role: slider;
+    accessible-label: label;
+    accessible-value: value-text;
+    accessible-action-increment => { root.step(1); }
+    accessible-action-decrement => { root.step(-1); }
+
+    focus := FocusScope {
+        key-pressed(e) => {
+            if e.text == Key.RightArrow { root.step(1); return accept; }
+            if e.text == Key.LeftArrow { root.step(-1); return accept; }
+            reject
+        }
+    }
+
+    Rectangle {
+        height: 6px;
+        border-radius: 3px;
+        background: #0b0c10;
+    }
+
+    Rectangle {
+        x: 0;
+        width: parent.width * clamp(root.position, 0, 1);
+        height: 6px;
+        border-radius: 3px;
+        background: muted ? #5a6070 : root.accent;
+    }
+
+    Rectangle {
+        x: (parent.width - self.width) * clamp(root.position, 0, 1);
+        width: 20px;
+        height: 20px;
+        border-radius: 10px;
+        background: muted ? #98a0b0 : white;
+        border-width: focus.has-focus ? 3px : 0px;
+        border-color: root.accent;
+    }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        function pick() { root.picked(clamp(self.mouse-x / self.width, 0, 1)); }
+        pointer-event(e) => { if e.kind == PointerEventKind.down { focus.focus(); pick(); } }
+        moved => { pick(); }
+    }
+}
+
+// A labelled slider, with a way back to the device's own value.
+export component Slide inherits VerticalLayout {
+    in property <string> label;
+    in property <int> value;
+    in property <int> maximum: 100;
+    in property <string> suffix: "%";
+    in property <bool> changed-here;
+    in property <color> accent;
+    callback picked(int);
+    callback reset;
+    spacing: 10px;
+
+    HorizontalLayout {
+        height: 26px;
+        spacing: 8px;
+
+        Text {
+            text: label;
+            color: Theme.text;
+            font-weight: 600;
+            vertical-alignment: center;
+        }
+
+        Text {
+            text: value + suffix;
+            color: Theme.text-dim;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+        }
+
+        if changed-here: Button {
+            text: "Reset";
+            small: true;
+            clicked => { root.reset(); }
+        }
+    }
+
+    Track {
+        label: root.label;
+        value-text: root.value + root.suffix;
+        position: root.value / max(1, root.maximum);
+        accent: root.accent;
+        muted: !root.changed-here;
+        picked(p) => { root.picked(round(p * root.maximum)); }
+        step(d) => { root.picked(clamp(root.value + d * 5, 0, root.maximum)); }
+    }
+}
+
+export component Dial inherits VerticalLayout {
+    in property <int> value; // what the profile sets, 0 = inherit
+    in property <int> live;  // what the mouse uses right now, 0 = unknown
+    in property <int> maximum;
+    in property <color> accent;
+    in property <string> inherits-from;
+    callback picked(int);
+    callback reset;
+    spacing: 14px;
+    property <int> shown: live > 0 && !track.dragging ? live : value;
+
+    HorizontalLayout {
+        spacing: 8px;
+        alignment: start;
+
+        Text {
+            text: shown == 0 ? "Unchanged" : shown;
+            color: Theme.text;
+            font-size: 34px;
+            font-weight: 800;
+        }
+
+        if shown != 0: Text {
+            text: "DPI";
+            color: Theme.text-dim;
+            font-size: 14px;
+            vertical-alignment: bottom;
+        }
+    }
+
+    track := Track {
+        label: "Mouse DPI";
+        value-text: root.shown;
+        // Squared so everyday speeds get most of the slider.
+        position: root.shown == 0 ? 0 : sqrt(clamp((root.shown - 100) / (root.maximum - 100), 0, 1));
+        accent: root.accent;
+        muted: root.value == 0;
+        picked(p) => { root.picked(round((100 + pow(p, 2) * (root.maximum - 100)) / 50) * 50); }
+        step(d) => { root.picked(clamp(root.shown + d * 50, 100, root.maximum)); }
+    }
+
+    HorizontalLayout {
+        spacing: 8px;
+        alignment: start;
+        for d in [400, 800, 1600, 3200]: Button {
+            small: true;
+            text: d;
+            clicked => { root.picked(d); }
+        }
+    }
+
+    if value != 0: HorizontalLayout {
+        spacing: 10px;
+        alignment: start;
+
+        Button {
+            small: true;
+            text: "Use speed from " + root.inherits-from;
+            clicked => { root.reset(); }
+        }
+
+        if live > 0 && live != value: Text {
+            text: "Profile: " + value;
+            color: Theme.text-dim;
+            vertical-alignment: center;
+        }
+    }
+    if value == 0: Text {
+        text: "Uses the speed from " + root.inherits-from + ".";
+        color: Theme.text-dim;
+    }
+}
+
+export component Equalizer inherits HorizontalLayout {
+    in property <[string]> bands;
+    in property <[int]> levels;
+    in property <int> minimum;
+    in property <int> maximum;
+    in property <color> accent;
+    callback picked(int, int);
+    for name[i] in bands: VerticalLayout {
+        horizontal-stretch: 1;
+        spacing: 6px;
+
+        Text {
+            text: levels[i] > 0 ? "+" + levels[i] : levels[i];
+            color: Theme.text;
+            font-size: 11px;
+            horizontal-alignment: center;
+        }
+
+        column := Rectangle {
+            vertical-stretch: 1;
+            min-height: 60px;
+            property <float> position: (levels[i] - minimum) / max(1, maximum - minimum);
+            accessible-role: slider;
+            accessible-label: name + " hertz";
+            accessible-value: levels[i];
+            accessible-action-increment => { root.picked(i, min(maximum, levels[i] + 1)); }
+            accessible-action-decrement => { root.picked(i, max(minimum, levels[i] - 1)); }
+
+            focus := FocusScope {
+                key-pressed(e) => {
+                    if e.text == Key.UpArrow { root.picked(i, min(maximum, levels[i] + 1)); return accept; }
+                    if e.text == Key.DownArrow { root.picked(i, max(minimum, levels[i] - 1)); return accept; }
+                    reject
+                }
+            }
+
+            Rectangle {
+                width: 6px;
+                border-radius: 3px;
+                background: #0b0c10;
+            }
+
+            Rectangle {
+                width: 6px;
+                y: parent.height - self.height;
+                height: parent.height * column.position;
+                border-radius: 3px;
+                background: root.accent;
+            }
+
+            Rectangle {
+                y: (parent.height - self.height) * (1 - column.position);
+                width: 16px;
+                height: 16px;
+                border-radius: 8px;
+                background: white;
+                border-width: focus.has-focus ? 3px : 0px;
+                border-color: root.accent;
+            }
+
+            TouchArea {
+                mouse-cursor: pointer;
+                function pick() {
+                    let share = 1 - clamp(self.mouse-y / self.height, 0, 1);
+                    root.picked(i, round(minimum + share * (maximum - minimum)));
+                }
+                pointer-event(e) => { if e.kind == PointerEventKind.down { focus.focus(); pick(); } }
+                moved => { pick(); }
+            }
+        }
+
+        Text {
+            text: name;
+            color: Theme.text-dim;
+            font-size: 11px;
+            horizontal-alignment: center;
+        }
+    }
+}
+
+export component Fact inherits HorizontalLayout {
+    in property <string> label;
+    in property <string> value;
+
+    Text {
+        text: label;
+        color: Theme.text-dim;
+        horizontal-stretch: 1;
+    }
+
+    Text {
+        text: value;
+        color: Theme.text;
+        font-weight: 600;
+    }
+}
+
+export component Field inherits Rectangle {
+    in property <string> placeholder;
+    out property <string> text: input.text;
+    callback edited(string);
+    callback accepted(string);
+    callback cancelled;
+    public function focus-input() { input.focus(); }
+    height: 40px;
+    border-radius: 10px;
+    background: #0b0c10;
+    border-width: 1px;
+    border-color: input.has-focus ? Theme.text-dim : #ffffff1c;
+    if input.text == "": Text {
+        x: 14px;
+        text: placeholder;
+        color: Theme.text-dim;
+    }
+    input := TextInput {
+        x: 14px;
+        width: parent.width - 28px;
+        color: Theme.text;
+        vertical-alignment: center;
+        accessible-label: placeholder;
+        edited => { root.edited(self.text); }
+        accepted => { root.accepted(self.text); }
+        key-pressed(e) => {
+            if e.text == Key.Escape { root.cancelled(); return accept; }
+            reject
+        }
+    }
+}

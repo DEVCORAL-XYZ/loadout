@@ -1,0 +1,764 @@
+import { Keyboard, Mouse, Headset } from "art.slint";
+import {
+    Button,
+    Clickable,
+    Dial,
+    Effects,
+    Equalizer,
+    Fact,
+    Field,
+    HueBar,
+    Segments,
+    Slide,
+    SwitchRow,
+    Theme,
+} from "widgets.slint";
+
+export enum GearKind { keyboard, mouse, headset, other }
+export enum DeviceSetting { brightness, sidetone, auto-off }
+
+export struct UiProfile {
+    name: string,
+    color: color,
+    effect: int, // see Effects
+    dpi: int,    // 0 leaves the mouse alone
+    games: [string],
+}
+
+export struct Gear {
+    name: string,
+    status: string,
+    low-battery: bool,
+    online: bool,
+}
+
+export struct Look { color: color, effect: int }
+
+// The device picked on the desk.
+export struct DeviceView {
+    kind: GearKind,
+    online: bool,
+    has-lighting: bool,
+    look: Look, // the default effect follows the profile
+    has-brightness: bool,
+    brightness: int,
+    brightness-max: int,
+    brightness-set: bool,
+    has-sidetone: bool,
+    sidetone: int,
+    sidetone-set: bool,
+    has-auto-off: bool,
+    auto-off: int, // index into the choices, -1 for something else
+    auto-off-set: bool,
+    equalizer-set: bool,
+    firmware: string,
+    battery: string,
+    polling: string,
+}
+
+component GearTab inherits Clickable {
+    in property <string> name;
+    in property <string> status;
+    in property <bool> online: true;
+    in property <bool> low;
+    in property <bool> selected;
+    in property <color> accent;
+    height: 34px;
+    border-radius: 17px;
+    background: selected ? accent.with-alpha(0.22) : root.has-hover ? #1d2029 : transparent;
+    border-width: selected || root.has-focus ? 1px : 0px;
+    border-color: selected ? accent : Theme.text-dim;
+    animate background { duration: 140ms; }
+    label: name;
+
+    HorizontalLayout {
+        padding-left: 14px;
+        padding-right: 14px;
+        spacing: 8px;
+        if status != "": VerticalLayout {
+            alignment: center;
+
+            Rectangle {
+                width: 7px;
+                height: 7px;
+                border-radius: 3.5px;
+                background: online ? Theme.live : #5a6070;
+            }
+        }
+        Text {
+            text: name;
+            color: Theme.text;
+            font-weight: 600;
+            vertical-alignment: center;
+        }
+
+        if status != "": Text {
+            text: status;
+            color: low ? #ff8a7a : Theme.text-dim;
+            vertical-alignment: center;
+        }
+    }
+}
+
+component ProfileCard inherits Clickable {
+    in property <UiProfile> data;
+    property <bool> has-color: data.effect != Effects.default && data.effect != Effects.off;
+    property <string> games: data.games.length == 0 ? no-games
+        : data.games.length == 1 ? data.games[0] : data.games.length + " games";
+    in property <string> no-games;
+    in property <bool> selected;
+    in property <bool> live;
+    height: 62px;
+    border-radius: 12px;
+    background: selected ? #1e212a : root.has-hover || root.has-focus ? #171a21 : transparent;
+    border-width: root.has-focus ? 1px : 0px;
+    border-color: Theme.text-dim;
+    animate background { duration: 140ms; }
+    label: data.name;
+
+    Rectangle {
+        x: 12px;
+        width: 5px;
+        height: selected ? 34px : 18px;
+        border-radius: 2.5px;
+        background: has-color ? data.color : #5a6070;
+        animate height {
+            duration: 220ms;
+            easing: ease-out-back;
+        }
+    }
+
+    VerticalLayout {
+        x: 30px;
+        width: parent.width - 42px;
+        alignment: center;
+        spacing: 3px;
+
+        Text {
+            text: data.name;
+            color: Theme.text;
+            font-size: 14px;
+            font-weight: 600;
+            overflow: elide;
+        }
+
+        Text {
+            text: live ? "Active now" : games;
+            color: live ? Theme.live : Theme.text-dim;
+            font-size: 12px;
+            overflow: elide;
+        }
+    }
+}
+
+component Panel inherits Rectangle {
+    in property <string> title;
+    background: #12141acc;
+    border-radius: 16px;
+    border-width: 1px;
+    border-color: #ffffff12;
+    horizontal-stretch: 1;
+    preferred-width: 0px;
+
+    VerticalLayout {
+        padding: 20px;
+        spacing: 14px;
+        alignment: start;
+
+        Text {
+            text: title;
+            color: Theme.text;
+            font-size: 15px;
+            font-weight: 700;
+        }
+
+        @children
+    }
+}
+
+export component App inherits Window {
+    title: "Loadout";
+    icon: @image-url("../media/icon/loadout-64.png");
+    out property <image> app-icon: self.icon;
+    preferred-width: 1240px;
+    preferred-height: 800px;
+    min-width: 1040px;
+    min-height: 720px;
+    background: #0a0b0f;
+    default-font-size: 13px;
+    default-font-family: Theme.font;
+
+    in property <[UiProfile]> profiles: [
+        { name: "Desktop", color: #7c5cff, effect: Effects.solid, dpi: 1600, games: [] },
+    ];
+    in property <[Gear]> gear: [];
+    in property <[string]> library: [];
+    in property <int> active: 0;
+    in property <string> playing;
+    in property <string> notice;
+    in property <int> dpi-max: 25600;
+    in-out property <int> selected: 0;
+    in-out property <bool> auto-switch: true;
+    property <bool> picking;
+    property <UiProfile> current: profiles[selected];
+
+    public function reset-name() { name-input.text = current.name; }
+    in property <DeviceView> view;
+    in property <Look> all-look;
+    in property <Look> keyboard-look;
+    in property <Look> mouse-look;
+    in property <int> live-dpi;
+    in property <[string]> eq-bands;
+    in property <[int]> eq-levels;
+    in property <int> eq-min: -12;
+    in property <int> eq-max: 12;
+    in-out property <int> device: -1; // index into gear, -1 for all of it
+    property <bool> all-gear: device < 0;
+
+    callback view-changed();
+    callback toggle-kind(GearKind);
+    callback set-value(DeviceSetting, int);
+    callback reset-value(DeviceSetting);
+    callback set-auto-off(int);
+    callback set-band(int, int);
+    callback set-preset(int);
+    callback reset-equalizer();
+    callback add-profile();
+    callback delete-profile();
+    callback rename(string);
+    callback set-color(color);
+    callback set-effect(int);
+    callback set-dpi(int);
+    callback reset-dpi();
+    callback use-now();
+    callback set-auto(bool);
+    callback search-library(string);
+    callback add-game(string);
+    callback remove-game(int);
+
+    // What the drawings show.
+    // Seconds into the five second lighting animations. Stepped by a timer, because
+    // animation-tick() would redraw the window at the screen's full speed.
+    property <float> phase;
+    property <bool> animated: moves(all-look) || moves(keyboard-look) || moves(mouse-look);
+
+    Timer {
+        interval: 50ms;
+        running: root.animated;
+        triggered => { root.phase = mod(root.phase + 0.05, 5); }
+    }
+
+    pure function has-own-color(effect: int) -> bool {
+        return effect == Effects.solid || effect == Effects.breathe;
+    }
+    pure function moves(look: Look) -> bool {
+        return look.effect == Effects.breathe || look.effect == Effects.cycle;
+    }
+    pure function tint(look: Look) -> color {
+        if look.effect == Effects.default || look.effect == Effects.off {
+            return Theme.unlit;
+        }
+        return look.color;
+    }
+    pure function lit(look: Look) -> color {
+        if look.effect == Effects.cycle {
+            return hsv(phase / 5 * 360, 0.8, 1);
+        }
+        return tint(look);
+    }
+    pure function strength(look: Look) -> float {
+        if look.effect == Effects.off {
+            return 0;
+        }
+        if look.effect == Effects.default {
+            return 0.25;
+        }
+        if look.effect == Effects.breathe {
+            return 0.55 + 0.45 * sin(phase / 5 * 360deg);
+        }
+        return 1;
+    }
+    pure function in-focus(kind: GearKind) -> bool { return all-gear || view.kind == kind; }
+    pure function picked(kind: GearKind) -> bool { return !all-gear && view.kind == kind; }
+    property <Look> scene: picked(GearKind.keyboard) ? keyboard-look
+        : picked(GearKind.mouse) ? mouse-look : all-look;
+    property <color> base: tint(scene);
+    animate base {
+        duration: 450ms;
+        easing: ease-out;
+    }
+
+    changed selected => { name-input.text = current.name; picking = false; root.view-changed(); }
+    changed device => { root.view-changed(); }
+    init => { name-input.text = current.name; }
+
+    // Light spilling from the gear onto the desk.
+    Rectangle {
+        x: 250px;
+        y: -140px;
+        width: parent.width - 250px;
+        height: 760px;
+        background: @radial-gradient(circle, lit(scene).with-alpha(0.30 * strength(scene)) 0%, lit(scene).with-alpha(0.08 * strength(scene)) 40%, transparent 70%);
+    }
+
+    HorizontalLayout {
+        Rectangle {
+            width: 250px;
+            background: #0e1015;
+
+            VerticalLayout {
+                padding: 16px;
+                spacing: 14px;
+
+                Text {
+                    text: "Loadout";
+                    color: Theme.text;
+                    font-size: 22px;
+                    font-weight: 800;
+                }
+
+                Flickable {
+                    vertical-stretch: 1;
+                    content-height: list.preferred-height;
+
+                    list := VerticalLayout {
+                        alignment: start;
+                        spacing: 4px;
+                        for p[i] in root.profiles: ProfileCard {
+                            no-games: i == 0 ? "When no game is running" : "No games yet";
+                            data: p;
+                            selected: i == root.selected;
+                            live: i == root.active;
+                            clicked => { root.selected = i; }
+                        }
+                    }
+                }
+
+                Button {
+                    text: "New profile";
+                    clicked => { root.add-profile(); }
+                }
+
+                SwitchRow {
+                    text: "Switch when a game starts";
+                    checked <=> root.auto-switch;
+                    toggled => { root.set-auto(self.checked); }
+                }
+            }
+        }
+
+        VerticalLayout {
+            padding: 28px;
+            padding-top: 22px;
+            spacing: 18px;
+
+            HorizontalLayout {
+                spacing: 10px;
+
+                name-input := TextInput {
+                    color: Theme.text;
+                    font-size: 28px;
+                    font-weight: 700;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                    accessible-label: "Profile name";
+                    edited => { root.rename(self.text); }
+                }
+
+                if root.selected != root.active && root.playing == "": Button {
+                    text: "Use now";
+                    primary: true;
+                    accent: root.base;
+                    clicked => { root.use-now(); }
+                }
+                if root.selected != 0: Button {
+                    text: "Delete";
+                    clicked => { root.delete-profile(); }
+                }
+            }
+
+            Rectangle {
+                vertical-stretch: 1;
+                min-height: 250px;
+
+                HorizontalLayout {
+                    x: 0;
+                    width: parent.width;
+                    height: parent.height;
+                    alignment: center;
+                    spacing: 44px;
+
+                    VerticalLayout {
+                        alignment: center;
+
+                        Headset {
+                            opacity: in-focus(GearKind.headset) ? 1 : 0.3;
+                            animate opacity { duration: 220ms; }
+
+                            TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { root.toggle-kind(GearKind.headset); }
+                            }
+                        }
+                    }
+
+                    VerticalLayout {
+                        alignment: center;
+
+                        Keyboard {
+                            width: min(500px, root.width - 306px - 360px);
+                            glow: lit(root.keyboard-look);
+                            level: strength(root.keyboard-look);
+                            opacity: in-focus(GearKind.keyboard) ? 1 : 0.3;
+                            animate opacity { duration: 220ms; }
+
+                            TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { root.toggle-kind(GearKind.keyboard); }
+                            }
+                        }
+                    }
+
+                    VerticalLayout {
+                        alignment: center;
+
+                        Mouse {
+                            glow: lit(root.mouse-look);
+                            level: strength(root.mouse-look);
+                            opacity: in-focus(GearKind.mouse) ? 1 : 0.3;
+                            animate opacity { duration: 220ms; }
+
+                            TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { root.toggle-kind(GearKind.mouse); }
+                            }
+                        }
+                    }
+                }
+            }
+
+            HorizontalLayout {
+                alignment: center;
+                spacing: 8px;
+
+                GearTab {
+                    name: "All gear";
+                    selected: root.all-gear;
+                    accent: root.base;
+                    clicked => { root.device = -1; }
+                }
+
+                for g[i] in root.gear: GearTab {
+                    name: g.name;
+                    status: g.status;
+                    online: g.online;
+                    low: g.low-battery;
+                    selected: root.device == i;
+                    accent: root.base;
+                    clicked => { root.device = i; }
+                }
+                if root.gear.length == 0: Text {
+                    text: "Looking for Logitech gear…";
+                    color: Theme.text-dim;
+                    vertical-alignment: center;
+                }
+            }
+
+            panels := Rectangle {
+                height: 262px;
+
+                HorizontalLayout {
+                    x: 0;
+                    width: parent.width;
+                    spacing: 16px;
+                    if root.all-gear: Panel {
+                        width: (panels.width - 32px) / 3;
+                        title: "Lighting";
+
+                        Segments {
+                            options: ["Default", "Solid", "Breathe", "Cycle", "Off"];
+                            current: root.current.effect;
+                            accent: root.base;
+                            picked(i) => { root.set-effect(i); }
+                        }
+
+                        if root.has-own-color(root.current.effect): HueBar {
+                            color: root.current.color;
+                            picked(c) => { root.set-color(c); }
+                        }
+                        if root.current.effect == Effects.default: Text {
+                            text: root.selected == 0 ? "Keeps the lighting saved on your devices."
+                                : "Uses the same lighting as " + root.profiles[0].name + ".";
+                            color: Theme.text-dim;
+                            wrap: word-wrap;
+                        }
+                    }
+                    if !root.all-gear && root.view.has-lighting: Panel {
+                        width: (panels.width - 32px) / 3;
+                        title: "Lighting";
+
+                        Segments {
+                            options: ["Shared", "Solid", "Breathe", "Cycle", "Off"];
+                            current: root.view.look.effect;
+                            accent: root.base;
+                            picked(i) => { root.set-effect(i); }
+                        }
+
+                        if root.has-own-color(root.view.look.effect): HueBar {
+                            color: root.view.look.color;
+                            picked(c) => { root.set-color(c); }
+                        }
+                        if root.view.look.effect == Effects.default: Text {
+                            text: "Follows the lighting set for all your gear.";
+                            color: Theme.text-dim;
+                            wrap: word-wrap;
+                        }
+                    }
+                    if !root.all-gear && root.view.has-brightness: Panel {
+                        width: (panels.width - 32px) / 3;
+                        title: "Brightness";
+
+                        Slide {
+                            label: "Key lights";
+                            value: root.view.brightness;
+                            maximum: root.view.brightness-max;
+                            changed-here: root.view.brightness-set;
+                            accent: root.base;
+                            picked(v) => { root.set-value(DeviceSetting.brightness, v); }
+                            reset => { root.reset-value(DeviceSetting.brightness); }
+                        }
+                    }
+                    if root.in-focus(GearKind.mouse): Panel {
+                        width: (panels.width - 32px) / 3;
+                        title: "Mouse speed";
+
+                        Dial {
+                            value: root.current.dpi;
+                            live: root.selected == root.active ? root.live-dpi : 0;
+                            maximum: root.dpi-max;
+                            accent: root.base;
+                            inherits-from: root.selected == 0 ? "the mouse" : root.profiles[0].name;
+                            picked(v) => { root.set-dpi(v); }
+                            reset => { root.reset-dpi(); }
+                        }
+                    }
+                    if root.picked(GearKind.headset): Panel {
+                        width: (panels.width - 32px) / 3 * 2 + 16px;
+                        title: "Equaliser";
+                        if root.eq-bands.length == 0: Text {
+                            text: root.view.online ? "This headset has no equaliser."
+                                : "Turn the headset on to change its sound.";
+                            color: Theme.text-dim;
+                        }
+                        if root.eq-bands.length > 0: Equalizer {
+                            height: 128px;
+                            bands: root.eq-bands;
+                            levels: root.eq-levels;
+                            minimum: root.eq-min;
+                            maximum: root.eq-max;
+                            accent: root.base;
+                            picked(band, level) => { root.set-band(band, level); }
+                        }
+                        if root.eq-bands.length == 10: HorizontalLayout {
+                            spacing: 8px;
+                            alignment: start;
+                            for name[i] in ["Flat", "Bass", "Footsteps", "Voice"]: Button {
+                                text: name;
+                                small: true;
+                                clicked => { root.set-preset(i); }
+                            }
+                            if root.view.equalizer-set: Button {
+                                text: "Reset";
+                                small: true;
+                                clicked => { root.reset-equalizer(); }
+                            }
+                        }
+                    }
+                    if root.picked(GearKind.headset): Panel {
+                        width: (panels.width - 32px) / 3;
+                        title: "Headset";
+                        if root.view.has-sidetone: Slide {
+                            label: "Hear headset mic";
+                            value: root.view.sidetone;
+                            changed-here: root.view.sidetone-set;
+                            accent: root.base;
+                            picked(v) => { root.set-value(DeviceSetting.sidetone, v); }
+                            reset => { root.reset-value(DeviceSetting.sidetone); }
+                        }
+                        if root.view.has-auto-off: HorizontalLayout {
+                            height: 26px;
+
+                            Text {
+                                text: "Turn off after (minutes)";
+                                color: Theme.text;
+                                font-weight: 600;
+                                vertical-alignment: center;
+                                horizontal-stretch: 1;
+                            }
+
+                            if root.view.auto-off-set: Button {
+                                text: "Reset";
+                                small: true;
+                                clicked => { root.reset-value(DeviceSetting.auto-off); }
+                            }
+                        }
+                        if root.view.has-auto-off: Segments {
+                            options: ["Never", "5", "10", "15", "30", "60"];
+                            current: root.view.auto-off;
+                            accent: root.base;
+                            picked(i) => { root.set-auto-off(i); }
+                        }
+                        if root.view.firmware != "": Fact {
+                            label: "Firmware";
+                            value: root.view.firmware;
+                        }
+                    }
+                    if !root.all-gear && !root.picked(GearKind.headset): Panel {
+                        width: (panels.width - 32px) / 3;
+                        title: "About";
+                        if root.view.battery != "": Fact {
+                            label: "Battery";
+                            value: root.view.battery;
+                        }
+                        if root.view.polling != "": Fact {
+                            label: "Polling rate";
+                            value: root.view.polling;
+                        }
+                        if root.view.firmware != "": Fact {
+                            label: "Firmware";
+                            value: root.view.firmware;
+                        }
+                    }
+                    if root.all-gear: Panel {
+                        width: (panels.width - 32px) / 3;
+                        title: "Games";
+                        if root.selected == 0: Text {
+                            text: "This profile is used whenever none of your games are running.";
+                            color: Theme.text-dim;
+                            wrap: word-wrap;
+                        }
+                        if root.selected != 0: Flickable {
+                            height: 124px;
+                            content-height: games.preferred-height;
+
+                            games := VerticalLayout {
+                                alignment: start;
+                                spacing: 6px;
+                                if root.current.games.length == 0: Text {
+                                    text: "Add a game and this profile turns on when it starts.";
+                                    color: Theme.text-dim;
+                                    wrap: word-wrap;
+                                }
+                                for g[i] in root.current.games: HorizontalLayout {
+                                    Text {
+                                        text: g;
+                                        color: Theme.text;
+                                        vertical-alignment: center;
+                                        overflow: elide;
+                                        horizontal-stretch: 1;
+                                    }
+
+                                    Button {
+                                        text: "Remove";
+                                        small: true;
+                                        clicked => { root.remove-game(i); }
+                                    }
+                                }
+                            }
+                        }
+                        if root.selected != 0: Button {
+                            text: "Add game";
+                            clicked => { root.search-library(""); root.picking = true; }
+                        }
+                    }
+                }
+            }
+
+            Text {
+                text: root.notice != "" ? root.notice
+                    : root.playing != "" ? "Playing " + root.playing : "No game running";
+                color: root.notice != "" ? #ffb86b : Theme.text-dim;
+                font-size: 12px;
+            }
+        }
+    }
+
+    if root.picking: Rectangle {
+        background: #000000a8;
+
+        TouchArea {
+            clicked => { root.picking = false; }
+        }
+
+        Rectangle {
+            width: 460px;
+            height: 520px;
+            background: #161920;
+            border-radius: 18px;
+            border-width: 1px;
+            border-color: #ffffff1c;
+            drop-shadow-blur: 50px;
+            drop-shadow-color: #000000;
+
+            TouchArea { }
+
+            VerticalLayout {
+                padding: 22px;
+                spacing: 14px;
+
+                Text {
+                    text: "Add a game";
+                    color: Theme.text;
+                    font-size: 18px;
+                    font-weight: 700;
+                }
+
+                search := Field {
+                    placeholder: "Search, or type a program name";
+                    edited(t) => { root.search-library(t); }
+                    accepted(t) => { if t != "" { root.add-game(t); root.picking = false; } }
+                    init => { self.focus-input(); }
+                    cancelled => { root.picking = false; }
+                }
+
+                Flickable {
+                    vertical-stretch: 1;
+                    content-height: found.preferred-height;
+
+                    found := VerticalLayout {
+                        alignment: start;
+                        spacing: 2px;
+                        for g in root.library: Button {
+                            text: g;
+                            flat: true;
+                            clicked => { root.add-game(g); root.picking = false; }
+                        }
+                        if root.library.length == 0: Text {
+                            text: search.text == "" ? "No installed games found. Type the game's program name instead."
+                                : "Not in your library. Add it by program name.";
+                            color: Theme.text-dim;
+                            wrap: word-wrap;
+                        }
+                    }
+                }
+
+                HorizontalLayout {
+                    spacing: 10px;
+                    alignment: end;
+
+                    Button {
+                        text: "Cancel";
+                        clicked => { root.picking = false; }
+                    }
+
+                    if search.text != "": Button {
+                        text: "Add “" + search.text + "”";
+                        primary: true;
+                        accent: root.base;
+                        clicked => { root.add-game(search.text); root.picking = false; }
+                    }
+                }
+            }
+        }
+    }
+}
