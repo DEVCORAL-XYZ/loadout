@@ -316,7 +316,7 @@ export component App inherits Window {
         easing: ease-out;
     }
 
-    changed selected => { name-input.text = current.name; picking = false; root.view-changed(); }
+    changed selected => { name-input.text = current.name; picking = false; scroller.reveal(); root.view-changed(); }
     changed device => { root.view-changed(); }
     init => { name-input.text = current.name; }
 
@@ -345,7 +345,14 @@ export component App inherits Window {
                     font-weight: 800;
                 }
 
-                Flickable {
+                scroller := Flickable {
+                    // Scrolls just far enough to show the picked profile.
+                    function reveal() {
+                        let top = root.selected * 66px;
+                        let bottom = top + 62px;
+                        if top < -self.content-y { self.content-y = -top; }
+                        if bottom > self.height - self.content-y { self.content-y = self.height - bottom; }
+                    }
                     vertical-stretch: 1;
                     content-height: list.preferred-height;
 
