@@ -21,8 +21,8 @@ goes back to how it was.
 
 - Sets mouse DPI and lighting for each game: solid, breathe, cycle, wave, ripple
   or off
-- Finds your Steam, Heroic (Epic, GOG, Amazon), Lutris and desktop games, and
-  Minecraft. Anything else, just type the program's name
+- Finds your Steam, Heroic (Epic, GOG, Amazon), Lutris, Flatpak and desktop games,
+  and Minecraft. Anything else, just type the program's name
 - Lets each device have its own settings, like keyboard brightness, or the
   equaliser, sidetone and auto-off on a headset
 - Shows DPI and battery live, plus firmware versions
@@ -71,6 +71,10 @@ loadout use Xonotic
 
 ## Good to know
 
+- **Order matters.** If two games are open, the profile higher up the list wins.
+  Drag profiles to move them, or use Alt with the up and down arrows.
+- **OpenRGB and Loadout can share a mouse.** Leave lighting on Default and Loadout
+  won't touch it. Otherwise your OpenRGB colours come back when the game closes.
 - **Your mic will show as in use** if you turn on "Hear headset mic". The PRO X
   only plays your voice back while something is using its mic, so Loadout holds it
   open and throws the audio away. Nothing is recorded. It needs `pw-dump` and

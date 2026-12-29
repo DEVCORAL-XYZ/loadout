@@ -6,7 +6,7 @@ The first version. It can:
 
 - Set mouse speed and lighting for each game, and put everything back afterwards,
   even after a crash
-- Find games from Steam, Heroic, Lutris and your app menu, plus Minecraft
+- Find games from Steam, Heroic, Lutris, Flatpak and your app menu, plus Minecraft
 - Give each device its own settings: key brightness, and sidetone, equaliser and
   auto-off on headsets
 - Show battery levels, and tell you once when one is low
