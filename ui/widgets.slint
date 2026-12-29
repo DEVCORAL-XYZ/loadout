@@ -174,6 +174,8 @@ export component Segments inherits Rectangle {
     }
 }
 
+struct Swatch { name: string, color: color }
+
 export component HueBar inherits VerticalLayout {
     in property <color> color;
     callback picked(color);
@@ -182,15 +184,24 @@ export component HueBar inherits VerticalLayout {
     HorizontalLayout {
         spacing: 7px;
         alignment: start;
-        for c in [#ff2d55, #ff7a1a, #ffd60a, #30e07a, #1ad1ff, #2f6bff, #8b5cff, #ffffff]: Clickable {
+        for s in [
+            { name: "Red", color: #ff2d55 },
+            { name: "Orange", color: #ff7a1a },
+            { name: "Yellow", color: #ffd60a },
+            { name: "Green", color: #30e07a },
+            { name: "Light blue", color: #1ad1ff },
+            { name: "Blue", color: #2f6bff },
+            { name: "Purple", color: #8b5cff },
+            { name: "White", color: #ffffff },
+        ]: Clickable {
             width: 26px;
             height: 26px;
             border-radius: 13px;
-            background: c;
-            border-width: root.color == c || self.has-focus ? 3px : 0px;
-            border-color: c == #ffffff ? #6b7285 : #ffffff;
-            label: "Preset colour";
-            clicked => { root.picked(c); }
+            background: s.color;
+            border-width: root.color == s.color || self.has-focus ? 3px : 0px;
+            border-color: s.color == #ffffff ? #6b7285 : #ffffff;
+            label: s.name;
+            clicked => { root.picked(s.color); }
         }
     }
 
@@ -201,6 +212,21 @@ export component HueBar inherits VerticalLayout {
         accessible-role: slider;
         accessible-label: "Hue";
         accessible-value: round(root.color.to-hsv().hue);
+        accessible-action-increment => { step(5); }
+        accessible-action-decrement => { step(-5); }
+        border-width: focus.has-focus ? 2px : 0px;
+        border-color: Theme.text;
+        function step(degrees: float) {
+            root.picked(hsv(mod(root.color.to-hsv().hue + degrees + 360, 360), 1, 1));
+        }
+
+        focus := FocusScope {
+            key-pressed(e) => {
+                if e.text == Key.LeftArrow || e.text == Key.DownArrow { step(-5); return accept; }
+                if e.text == Key.RightArrow || e.text == Key.UpArrow { step(5); return accept; }
+                reject
+            }
+        }
 
         Rectangle {
             x: clamp(root.color.to-hsv().hue / 360 * parent.width - self.width / 2, 0px, parent.width - self.width);

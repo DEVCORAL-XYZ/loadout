@@ -913,6 +913,22 @@ mod tests {
     }
 
     #[test]
+    fn colors_can_be_picked() {
+        let window = Window::open();
+        window.press("Green");
+        assert_eq!(window.profile().color, [0x30, 0xE0, 0x7A]);
+        window.press("White");
+        assert_eq!(window.profile().color, [255; 3]);
+        window.press("Red");
+        window
+            .find("Hue")
+            .unwrap()
+            .invoke_accessible_increment_action();
+        let [r, g, b] = window.profile().color;
+        assert!((r, g) == (255, 0) && b < 80, "{:?}", (r, g, b));
+    }
+
+    #[test]
     fn mouse_speed_can_be_set_and_reset() {
         let window = Window::open();
         window.press("800");
