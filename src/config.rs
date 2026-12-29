@@ -125,18 +125,21 @@ pub fn write_whole(path: &Path, text: &str) -> Result<()> {
 impl Config {
     /// A damaged file is set aside, not overwritten; the message says where it went.
     pub fn load() -> Result<(Self, Option<String>)> {
-        let path = path();
-        let text = match fs::read_to_string(&path) {
+        Self::load_from(&path())
+    }
+
+    fn load_from(path: &Path) -> Result<(Self, Option<String>)> {
+        let text = match fs::read(path) {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
                 return Ok((Self::default(), None));
             }
             other => other.with_context(|| format!("cannot read {}", path.display()))?,
         };
-        match serde_json::from_str::<Config>(&text) {
+        match serde_json::from_slice::<Config>(&text) {
             Ok(config) if !config.profiles.is_empty() => Ok((config, None)),
             _ => {
                 let aside = path.with_extension("json.damaged");
-                fs::rename(&path, &aside)
+                fs::rename(path, &aside)
                     .with_context(|| format!("cannot move {}", path.display()))?;
                 let warning = format!(
                     "Your saved profiles couldn't be read, so Loadout started fresh. The old file is {}",
@@ -189,6 +192,24 @@ impl Config {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_damaged_file_is_set_aside() {
+        let folder = std::env::temp_dir().join(format!("loadout-damaged-{}", std::process::id()));
+        fs::create_dir_all(&folder).unwrap();
+        let file = folder.join("config.json");
+        for damage in [&b"{\"profiles\": [\xff\xfe"[..], b"", b"\0\0\0"] {
+            fs::write(&file, damage).unwrap();
+            let (config, warning) = Config::load_from(&file).unwrap();
+            assert_eq!(config, Config::default());
+            assert!(warning.is_some());
+            assert_eq!(
+                fs::read(folder.join("config.json.damaged")).unwrap(),
+                damage
+            );
+        }
+        fs::remove_dir_all(&folder).unwrap();
+    }
 
     #[test]
     fn profiles_can_be_shared() {

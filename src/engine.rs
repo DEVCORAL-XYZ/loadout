@@ -498,7 +498,6 @@ impl Engine {
         }
     }
 
-    /// Brings every device in line with the active profile and reports the result.
     /// Unplugged devices stay on the list until they're back.
     fn save_originals(&mut self) {
         let mut originals = self.originals.clone();
@@ -518,6 +517,7 @@ impl Engine {
         }
     }
 
+    /// Brings every device in line with the active profile and reports the result.
     fn apply_profile(&mut self) -> Snapshot {
         let (active, game) = self.config.active(&self.processes);
         let game = game.map(|g| g.name.clone());
