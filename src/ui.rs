@@ -40,6 +40,8 @@ const EQUALIZER_PRESETS: [[i8; 10]; 4] = [
     [-3, -2, 0, 2, 3, 3, 2, 1, 0, -1], // Voice
 ];
 
+const NEW_PROFILE: &str = "New profile";
+
 /// Given to new profiles in turn.
 const PROFILE_COLORS: [[u8; 3]; 6] = [
     [255, 45, 85],
@@ -263,7 +265,7 @@ impl State {
     fn add_profile(&self, app: &App) {
         let count = self.config.borrow().profiles.len();
         let profile = Profile {
-            name: "New profile".into(),
+            name: NEW_PROFILE.into(),
             color: PROFILE_COLORS[(count - 1) % PROFILE_COLORS.len()],
             effect: Some(Effect::Static),
             dpi: None,
@@ -448,10 +450,14 @@ impl State {
             .cloned()
             .unwrap_or_else(|| Game::from_program(name.trim()));
         self.edit_profile(app, |p| {
+            if p.name == NEW_PROFILE && p.games.is_empty() {
+                p.name = game.name.clone();
+            }
             if !p.games.contains(&game) {
                 p.games.push(game);
             }
         });
+        app.invoke_reset_name();
     }
 
     // ---- Devices ----
@@ -1146,8 +1152,17 @@ mod tests {
         window.press("Add game");
         window.press("quake");
         assert_eq!(window.profile().games, [Game::from_program("quake")]);
+        assert_eq!(window.profile().name, "quake");
         window.press("Remove");
         assert!(window.profile().games.is_empty());
+
+        // A name someone chose stays.
+        window
+            .state
+            .edit_profile(&window.app, |p| p.name = "Mine".into());
+        window.press("Add game");
+        window.press("quake");
+        assert_eq!(window.profile().name, "Mine");
     }
 
     #[test]
