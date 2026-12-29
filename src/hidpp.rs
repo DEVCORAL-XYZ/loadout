@@ -351,6 +351,12 @@ impl Device {
         self.request(index, function, params)
     }
 
+    /// Whether it was unplugged. Plugged back in, it can get the same path again, but
+    /// this connection stays dead.
+    pub fn is_gone(&self) -> bool {
+        is_dead(&self.file)
+    }
+
     pub fn responds(&mut self) -> bool {
         self.call(feature::NAME, 0, &[]).is_ok()
     }
@@ -720,6 +726,17 @@ impl Device {
     }
 }
 
+fn is_dead(file: &File) -> bool {
+    let mut pfd = libc::pollfd {
+        fd: file.as_raw_fd(),
+        events: 0, // errors are always reported
+        revents: 0,
+    };
+    // SAFETY: pfd is one valid pollfd that outlives the call.
+    unsafe { libc::poll(&mut pfd, 1, 0) };
+    pfd.revents & (libc::POLLERR | libc::POLLHUP) != 0
+}
+
 /// The error codes of HID++ 2.0.
 fn refusal(code: u8) -> String {
     let reason = match code {
@@ -870,6 +887,15 @@ mod tests {
         assert!(mouse.get(Setting::Dpi).is_err());
         assert!(mouse.battery().is_none());
         assert!(!mouse.supports(Setting::Sidetone));
+    }
+
+    #[test]
+    fn notices_a_dead_connection() {
+        let (ours, theirs) = std::os::unix::net::UnixStream::pair().unwrap();
+        let file = File::from(std::os::fd::OwnedFd::from(ours));
+        assert!(!is_dead(&file));
+        drop(theirs);
+        assert!(is_dead(&file));
     }
 
     #[test]

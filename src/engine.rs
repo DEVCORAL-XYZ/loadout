@@ -417,7 +417,8 @@ impl Engine {
     fn find_devices(&mut self) {
         let now = Instant::now();
         let paths = hidpp::candidates();
-        self.slots.retain(|s| paths.contains(&s.dev.path));
+        self.slots
+            .retain(|s| paths.contains(&s.dev.path) && !s.dev.is_gone());
         self.closed.retain(|path, _| paths.contains(path));
         for path in paths {
             let known = self.slots.iter().any(|s| s.dev.path == path);
