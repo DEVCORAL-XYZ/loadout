@@ -383,17 +383,20 @@ impl State {
                 Ok(lines.collect::<Vec<_>>().join("\n"))
             }
             ("use", name) => {
-                let mut config = self.config.borrow_mut();
+                let config = self.config.borrow();
                 let wanted = name.trim().to_lowercase();
                 let mut names = config.profiles.iter().map(|p| p.name.trim().to_lowercase());
                 let found = names.position(|n| n == wanted);
                 drop(names);
                 let index = found.ok_or(format!("there is no profile called \"{name}\""))?;
-                config.manual = index;
-                let used = format!("Using {}", config.profiles[index].name);
+                let name = config.profiles[index].name.clone();
                 drop(config);
-                self.send_config();
-                Ok(used)
+                self.use_profile(index);
+                // A running game decides, so this only counts afterwards.
+                Ok(match &self.active.borrow().1 {
+                    Some(game) => format!("Using {name} once {game} closes"),
+                    None => format!("Using {name}"),
+                })
             }
             _ => Err("this Loadout doesn't know that command. Try restarting it".into()),
         }
@@ -1198,6 +1201,19 @@ mod tests {
         assert!(ask("use nothing").is_err());
         assert!(ask("dance").is_err());
         assert_eq!(window.state.config.borrow().manual, 1);
+    }
+
+    #[test]
+    fn a_running_game_goes_before_a_command() {
+        let window = Window::open();
+        let playing = Snapshot {
+            game: Some("Quake".into()),
+            active: 1,
+            ..Snapshot::default()
+        };
+        window.state.show(&window.app, playing);
+        let answer = window.state.handle_request(&window.app, "use desktop");
+        assert_eq!(answer.unwrap(), "Using Desktop once Quake closes");
     }
 
     #[test]
