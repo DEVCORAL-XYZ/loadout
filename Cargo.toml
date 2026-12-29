@@ -4,6 +4,9 @@ version = "0.1.0"
 edition = "2024"
 license = "GPL-3.0-or-later"
 description = "Automatic per-game profiles for Logitech G gear on Linux"
+authors = ["DevCoral <185698885+DEVCORAL-XYZ@users.noreply.github.com>"]
+repository = "https://github.com/DEVCORAL-XYZ/loadout"
+readme = "README.md"
 exclude = ["media/screenshots", "media/social", "media/video"]
 
 [dependencies]
@@ -22,3 +25,54 @@ slint-build = "1.19"
 lto = "thin"
 codegen-units = 1
 strip = true
+
+[package.metadata.deb]
+section = "utils"
+license-file = ["LICENSE", "0"]
+extended-description = """
+Changes your keyboard, mouse and headset settings when a game starts, and puts
+everything back when you stop playing."""
+# The second line is opened while running, so it can't be worked out from the program.
+depends = """$auto, \
+    libegl1, libwayland-client0, libwayland-egl1, libx11-6, libx11-xcb1, \
+    libxcursor1, libxi6, libxkbcommon0, libxkbcommon-x11-0"""
+recommends = "pipewire-bin"
+maintainer-scripts = "packaging/scripts"
+assets = [
+    ["target/release/loadout", "usr/bin/loadout", "755"],
+    ["packaging/70-loadout.rules", "usr/lib/udev/rules.d/70-loadout.rules", "644"],
+    ["packaging/loadout.desktop", "usr/share/applications/loadout.desktop", "644"],
+    ["packaging/loadout.metainfo.xml", "usr/share/metainfo/io.github.devcoral_xyz.loadout.metainfo.xml", "644"],
+    ["media/icon/loadout.svg", "usr/share/icons/hicolor/scalable/apps/loadout.svg", "644"],
+    ["media/icon/loadout-48.png", "usr/share/icons/hicolor/48x48/apps/loadout.png", "644"],
+    ["media/icon/loadout-128.png", "usr/share/icons/hicolor/128x128/apps/loadout.png", "644"],
+    ["media/icon/loadout-256.png", "usr/share/icons/hicolor/256x256/apps/loadout.png", "644"],
+]
+
+[package.metadata.generate-rpm]
+post_install_script = "packaging/scripts/postinst"
+assets = [
+    { source = "target/release/loadout", dest = "/usr/bin/loadout", mode = "755" },
+    { source = "packaging/70-loadout.rules", dest = "/usr/lib/udev/rules.d/70-loadout.rules", mode = "644" },
+    { source = "packaging/loadout.desktop", dest = "/usr/share/applications/loadout.desktop", mode = "644" },
+    { source = "packaging/loadout.metainfo.xml", dest = "/usr/share/metainfo/io.github.devcoral_xyz.loadout.metainfo.xml", mode = "644" },
+    { source = "media/icon/loadout.svg", dest = "/usr/share/icons/hicolor/scalable/apps/loadout.svg", mode = "644" },
+    { source = "media/icon/loadout-48.png", dest = "/usr/share/icons/hicolor/48x48/apps/loadout.png", mode = "644" },
+    { source = "media/icon/loadout-128.png", dest = "/usr/share/icons/hicolor/128x128/apps/loadout.png", mode = "644" },
+    { source = "media/icon/loadout-256.png", dest = "/usr/share/icons/hicolor/256x256/apps/loadout.png", mode = "644" },
+    { source = "LICENSE", dest = "/usr/share/licenses/loadout/LICENSE", mode = "644", doc = true },
+]
+
+[package.metadata.generate-rpm.requires]
+"libEGL.so.1()(64bit)" = "*"
+"libwayland-client.so.0()(64bit)" = "*"
+"libwayland-egl.so.1()(64bit)" = "*"
+"libX11.so.6()(64bit)" = "*"
+"libX11-xcb.so.1()(64bit)" = "*"
+"libXcursor.so.1()(64bit)" = "*"
+"libXi.so.6()(64bit)" = "*"
+"libxkbcommon.so.0()(64bit)" = "*"
+"libxkbcommon-x11.so.0()(64bit)" = "*"
+
+[package.metadata.generate-rpm.recommends]
+pipewire-utils = "*"

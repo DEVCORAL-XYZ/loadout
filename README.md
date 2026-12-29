@@ -42,25 +42,20 @@ Mine is on 12.02.B0212 and it's fine.
 
 ## Installing
 
-There aren't any packages yet, so you'll need [Rust](https://rustup.rs) 1.96
-or newer.
+There's no release yet, so for now you'll need to build it. You need
+[Rust](https://rustup.rs) 1.96 or newer, and the fontconfig headers
+(`libfontconfig-dev` on Debian and Ubuntu, `fontconfig-devel` on Fedora).
 
 ```sh
 git clone https://github.com/DEVCORAL-XYZ/loadout
 cd loadout
-cargo install --path .
-
-# Lets you use your devices without root
-sudo install -m644 packaging/70-loadout.rules /etc/udev/rules.d/
-sudo udevadm control --reload && sudo udevadm trigger
-
-# Adds it to your app menu
-install -Dm644 packaging/loadout.desktop -t ~/.local/share/applications
-install -Dm644 media/icon/loadout.svg -t ~/.local/share/icons/hicolor/scalable/apps
+cargo build --release
+sudo packaging/install.sh
 ```
 
-Then run `loadout`. To have it start with your desktop, turn on "Start when I log
-in" in Settings.
+Then open Loadout from your app menu. To have it start with your desktop, turn on
+"Start when I log in" in Settings. To take it out again, run
+`sudo packaging/install.sh --remove`.
 
 ## Good to know
 

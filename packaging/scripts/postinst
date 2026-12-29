@@ -1,0 +1,6 @@
+#!/bin/sh
+# Lets you use your devices straight away, without plugging them in again.
+if [ -d /run/udev ] && command -v udevadm >/dev/null; then
+    udevadm control --reload || true
+    udevadm trigger --subsystem-match=hidraw || true
+fi
