@@ -130,7 +130,8 @@ impl Effect {
             ],
             Self::Wave => vec![
                 (0x16, [0, 255, 0, 0, 0, 0, p1, p2, 100, TO_THE_RIGHT]),
-                (0x04, [0, 0, 0, 0, 0, 0, p1, p2, 0, TO_THE_RIGHT]),
+                // The period is split up here, as g810-led found on a real G815.
+                (0x04, [0, 0, 0, 0, 0, 0, p2, TO_THE_RIGHT, 100, p1]),
             ],
             Self::Ripple => vec![
                 (0x17, [r, g, b, 255, 0, 0, q1, q2, 0, 0]),
@@ -927,5 +928,7 @@ mod tests {
         for (effect, id, params) in expected {
             assert_eq!(first(effect), (id, params));
         }
+        let older_wave = (0x04, [0, 0, 0, 0, 0, 0, 0x88, 1, 100, 0x13]);
+        assert_eq!(Effect::Wave.options([1, 2, 3])[1], older_wave);
     }
 }
