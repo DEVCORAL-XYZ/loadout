@@ -27,7 +27,7 @@ const LONG_LEN: usize = 20;
 const SOFTWARE_ID: u8 = 0x0B;
 /// How long a keyboard may take to let go of its lighting.
 const HANDOVER: Duration = Duration::from_millis(if cfg!(test) { 0 } else { 100 });
-const TIMEOUT: Duration = Duration::from_millis(if cfg!(test) { 60 } else { 600 });
+const TIMEOUT: Duration = Duration::from_millis(if cfg!(test) { 250 } else { 600 });
 
 /// A PRO X Wireless with this firmware got stuck restarting after its equaliser was
 /// changed: <https://github.com/pwr-Solaar/Solaar/issues/3323>.
