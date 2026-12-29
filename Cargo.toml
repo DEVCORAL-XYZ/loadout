@@ -73,8 +73,8 @@ assets = [
     { source = "media/icon/loadout-48.png", dest = "/usr/share/icons/hicolor/48x48/apps/loadout.png", mode = "644" },
     { source = "media/icon/loadout-128.png", dest = "/usr/share/icons/hicolor/128x128/apps/loadout.png", mode = "644" },
     { source = "media/icon/loadout-256.png", dest = "/usr/share/icons/hicolor/256x256/apps/loadout.png", mode = "644" },
-    { source = "LICENSE", dest = "/usr/share/licenses/loadout/LICENSE", mode = "644", doc = true },
-    { source = "ui/fonts/OFL.txt", dest = "/usr/share/licenses/loadout/OFL.txt", mode = "644", doc = true },
+    { source = "LICENSE", dest = "/usr/share/licenses/loadout/LICENSE", mode = "644" },
+    { source = "ui/fonts/OFL.txt", dest = "/usr/share/licenses/loadout/OFL.txt", mode = "644" },
 ]
 
 [package.metadata.generate-rpm.requires]
