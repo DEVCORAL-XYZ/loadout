@@ -1,0 +1,11 @@
+name: Idea
+description: Something Loadout should do
+labels: [idea]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like to be able to do?
+      description: The roadmap has what's already planned.
+    validations:
+      required: true

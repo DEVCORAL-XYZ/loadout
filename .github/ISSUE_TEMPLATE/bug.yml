@@ -1,0 +1,31 @@
+name: Something's broken
+description: Loadout crashed, or did something it shouldn't have
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: how
+    attributes:
+      label: How can I make it happen too?
+      placeholder: |
+        1. Open Loadout
+        2. ...
+    validations:
+      required: true
+  - type: textarea
+    id: devices
+    attributes:
+      label: What does `loadout devices` print?
+      render: text
+  - type: input
+    id: system
+    attributes:
+      label: Your distro, desktop and Loadout version
+      placeholder: Fedora 43, GNOME, Loadout 0.1.0
+    validations:
+      required: true

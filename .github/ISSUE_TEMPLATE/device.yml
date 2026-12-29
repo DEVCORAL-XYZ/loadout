@@ -1,0 +1,25 @@
+name: Device report
+description: Tell me how Loadout works with your gear, good or bad
+labels: [device]
+body:
+  - type: input
+    id: device
+    attributes:
+      label: What have you got?
+      placeholder: G703 LIGHTSPEED, plugged in with its USB receiver
+    validations:
+      required: true
+  - type: textarea
+    id: devices
+    attributes:
+      label: What does `loadout devices` print?
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: works
+    attributes:
+      label: What works and what doesn't?
+      placeholder: The speed changes, but the logo stays blue.
+    validations:
+      required: true
