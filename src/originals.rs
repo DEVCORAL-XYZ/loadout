@@ -1,8 +1,9 @@
 //! Remembers how devices were set before we changed them, on disk. Headsets keep
 //! their settings, so without this a crash would make our changes permanent.
 
+use crate::config::write_whole;
 use crate::hidpp::Setting;
-use anyhow::{Context, Result};
+use anyhow::Result;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::fs;
@@ -38,10 +39,5 @@ pub fn load() -> Originals {
 }
 
 pub fn save(originals: &Originals) -> Result<()> {
-    let path = path();
-    fs::create_dir_all(path.parent().context("no state folder")?)?;
-    let partial = path.with_extension("json.new");
-    fs::write(&partial, serde_json::to_string_pretty(originals)?)?;
-    fs::rename(partial, path)?;
-    Ok(())
+    write_whole(&path(), &serde_json::to_string_pretty(originals)?)
 }

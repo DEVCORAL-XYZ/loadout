@@ -6,7 +6,7 @@ use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 /// `None` means "same as the first profile"; there, it means "leave the device alone".
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -104,6 +104,17 @@ fn path() -> PathBuf {
     folder().join("loadout/config.json")
 }
 
+/// Replaces a file in one go, so a crash can't leave half of it.
+pub fn write_whole(path: &Path, text: &str) -> Result<()> {
+    // Follow a link, as some people keep their settings in a dotfiles folder.
+    let path = fs::canonicalize(path).unwrap_or_else(|_| path.into());
+    fs::create_dir_all(path.parent().context("no folder to save in")?)?;
+    let partial = path.with_extension("json.new");
+    fs::write(&partial, text)?;
+    fs::rename(partial, path)?;
+    Ok(())
+}
+
 impl Config {
     /// A damaged file is set aside, not overwritten; the message says where it went.
     pub fn load() -> Result<(Self, Option<String>)> {
@@ -130,13 +141,7 @@ impl Config {
     }
 
     pub fn save(&self) -> Result<()> {
-        let path = path();
-        fs::create_dir_all(path.parent().context("no config folder")?)?;
-        let partial = path.with_extension("json.new");
-        // Renaming is atomic, so a crash can't leave half a file.
-        fs::write(&partial, serde_json::to_string_pretty(self)?)?;
-        fs::rename(partial, path)?;
-        Ok(())
+        write_whole(&path(), &serde_json::to_string_pretty(self)?)
     }
 
     /// Which profile applies, and the game responsible.
@@ -201,6 +206,19 @@ mod tests {
         for wrong in ["", "hello", "{}", "[1]"] {
             assert!(Profile::from_text(wrong).is_err());
         }
+    }
+
+    #[test]
+    fn saving_keeps_a_linked_file_linked() {
+        let folder = std::env::temp_dir().join(format!("loadout-link-{}", std::process::id()));
+        fs::create_dir_all(&folder).unwrap();
+        let (real, link) = (folder.join("dotfiles.json"), folder.join("config.json"));
+        fs::write(&real, "old").unwrap();
+        std::os::unix::fs::symlink(&real, &link).unwrap();
+        write_whole(&link, "new").unwrap();
+        assert!(link.is_symlink());
+        assert_eq!(fs::read_to_string(&real).unwrap(), "new");
+        fs::remove_dir_all(folder).unwrap();
     }
 
     #[test]
