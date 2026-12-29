@@ -92,6 +92,8 @@ struct Slot {
     changed_equalizer: Option<Override<Vec<i8>>>,
     lighting: Option<Lighting>,
     lighting_lost: bool,
+    /// What to go back to, while we have changed it.
+    original_lighting: Option<Vec<Vec<u8>>>,
     mic: Option<OpenMic>,
 }
 
@@ -113,6 +115,7 @@ impl Slot {
             changed_equalizer: original.equalizer.map(Override::new),
             lighting: None,
             lighting_lost: false,
+            original_lighting: original.lighting,
             mic: None,
         };
         slot.refresh();
@@ -135,7 +138,7 @@ impl Slot {
             self.changed_equalizer
                 .iter_mut()
                 .for_each(|c| c.sent = None);
-            self.lighting_lost = self.lighting.is_some();
+            self.lighting_lost = self.original_lighting.is_some();
         }
         self.polling_hz = self.dev.report_rate();
         self.read_values(&Setting::ALL);
@@ -249,8 +252,17 @@ impl Slot {
             return Ok(());
         }
         match want {
-            Some((effect, color)) => self.dev.set_lighting(effect, color)?,
-            None => self.dev.release_lighting()?,
+            Some((effect, color)) => {
+                if self.original_lighting.is_none() {
+                    self.original_lighting = Some(self.dev.others_lighting());
+                }
+                self.dev.set_lighting(effect, color)?;
+            }
+            None => {
+                let original = self.original_lighting.as_deref().unwrap_or_default();
+                self.dev.release_lighting(original)?;
+                self.original_lighting = None;
+            }
         }
         self.lighting = want;
         self.lighting_lost = false;
@@ -265,6 +277,7 @@ impl Slot {
                 .map(|(setting, change)| (*setting, change.original))
                 .collect(),
             equalizer: self.changed_equalizer.as_ref().map(|c| c.original.clone()),
+            lighting: self.original_lighting.clone(),
         }
     }
 
@@ -612,6 +625,7 @@ mod tests {
         let original = Original {
             values: [(Setting::Sidetone, 45)].into(),
             equalizer: Some(vec![1; 5]),
+            ..Original::default()
         };
         let mut slot = Slot::new(dev, original.clone());
         // The profile wanting something else must not lose the original.
@@ -621,6 +635,34 @@ mod tests {
         slot.restore();
         assert_eq!(slot.dev.get(Setting::Sidetone).unwrap(), 45);
         assert_eq!(slot.original(), Original::default());
+    }
+
+    #[test]
+    fn lighting_from_another_app_comes_back() {
+        const PURPLE: [u8; 12] = [0, 1, 0x8B, 0x2C, 0xF6, 2, 0, 0, 0, 0, 0, 0];
+        let other_app = || {
+            let mut fake = full_mouse();
+            fake.replies.push((0x8070, 7, vec![], vec![1]));
+            fake.replies.push((0x8070, 14, vec![0], PURPLE.to_vec()));
+            fake.open()
+        };
+        let lit = Target {
+            lighting: Some(RED),
+            ..Target::default()
+        };
+        let (dev, _) = other_app();
+        let mut slot = Slot::new(dev, Original::default());
+        slot.apply(&lit).unwrap();
+        let original = slot.original();
+        assert_eq!(original.lighting, Some(vec![PURPLE.to_vec()]));
+
+        // Even when the run that changed it never got to put it back.
+        let (dev, remote) = other_app();
+        let mut slot = Slot::new(dev, original);
+        slot.restore();
+        assert_eq!(slot.original(), Original::default());
+        let calls = remote.calls.lock().unwrap();
+        assert_eq!(calls.last().unwrap().2[..12], PURPLE);
     }
 
     #[test]

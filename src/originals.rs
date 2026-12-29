@@ -13,6 +13,8 @@ use std::path::PathBuf;
 pub struct Original {
     pub values: BTreeMap<Setting, u16>,
     pub equalizer: Option<Vec<i8>>,
+    /// From `Device::others_lighting`.
+    pub lighting: Option<Vec<Vec<u8>>>,
 }
 
 /// What still has to be put back, by device name.

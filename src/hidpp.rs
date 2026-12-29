@@ -682,10 +682,30 @@ impl Device {
         Ok(())
     }
 
-    /// Hand lighting back to the profile stored on the device.
-    pub fn release_lighting(&mut self) -> Result<()> {
+    /// What another app has lit up, such as OpenRGB, one entry per light. Empty when
+    /// the device runs its own lighting or can't say.
+    pub fn others_lighting(&mut self) -> Vec<Vec<u8>> {
+        let mut read = || {
+            if self.call(feature::COLOR_LED, 7, &[])?[0] != 1 {
+                return Ok(vec![]);
+            }
+            let zones: Vec<u8> = self.zones.iter().map(|z| z.index).collect();
+            zones
+                .into_iter()
+                .map(|zone| Ok(self.call(feature::COLOR_LED, 14, &[zone])?[..12].to_vec()))
+                .collect::<Result<_>>()
+        };
+        read().unwrap_or_default()
+    }
+
+    /// Hand lighting back to the device, or to what `others_lighting` found.
+    pub fn release_lighting(&mut self, others: &[Vec<u8>]) -> Result<()> {
         if !self.features.contains_key(&feature::RGB_EFFECTS) {
-            self.call(feature::COLOR_LED, 8, &[0])?;
+            let in_control = !others.is_empty();
+            self.call(feature::COLOR_LED, 8, &[in_control.into()])?;
+            for light in others {
+                self.call(feature::COLOR_LED, 3, light)?;
+            }
             return Ok(());
         }
         // The G915 takes control back if an effect was set moments ago, so check.
