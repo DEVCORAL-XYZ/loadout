@@ -28,7 +28,7 @@ goes back to how it was.
 - Shows DPI and battery live, plus firmware versions
 - Tells you once when a battery is running low, and never nags
 - Copies profiles, and turns them into text you can send to a friend
-- Sits in the system tray while you play
+- Sits in the system tray, where you can switch profile and see your batteries
 
 ## Will it work with my stuff?
 

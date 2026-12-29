@@ -2,7 +2,7 @@
 
 use crate::ui::{self, App};
 use ksni::blocking::{Handle, TrayMethods};
-use ksni::menu::StandardItem;
+use ksni::menu::{RadioGroup, RadioItem, StandardItem};
 use slint::{ComponentHandle, Weak};
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 
@@ -10,6 +10,18 @@ pub struct Tray {
     window: Weak<App>,
     icon: Vec<ksni::Icon>,
     visible: AtomicBool,
+    status: Status,
+}
+
+/// What the menu shows.
+#[derive(Clone, Default, PartialEq)]
+pub struct Status {
+    pub profiles: Vec<String>,
+    pub active: usize,
+    /// The game that's running, which decides the profile.
+    pub game: Option<String>,
+    /// "G915 TKL  82%"
+    pub batteries: Vec<String>,
 }
 
 /// Returns `None` on desktops without a tray, unless told to `wait` for one: when
@@ -19,6 +31,7 @@ pub fn start(app: &App, wait: bool) -> Option<Handle<Tray>> {
         window: app.as_weak(),
         icon: tray_icon(&app.get_app_icon()).into_iter().collect(),
         visible: AtomicBool::new(!wait),
+        status: Status::default(),
     };
     tray.assume_sni_available(wait)
         .spawn()
@@ -29,6 +42,10 @@ pub fn start(app: &App, wait: bool) -> Option<Handle<Tray>> {
 pub fn is_visible(tray: &Handle<Tray>) -> bool {
     tray.update(|tray| tray.visible.load(Relaxed))
         .unwrap_or(false)
+}
+
+pub fn show(tray: &Handle<Tray>, status: Status) {
+    tray.update(|tray| tray.status = status);
 }
 
 /// Sent as pixels, so it shows even if the icon files were never installed.
@@ -71,7 +88,46 @@ impl ksni::Tray for Tray {
         ui::show_window(&self.window);
     }
 
+    fn tool_tip(&self) -> ksni::ToolTip {
+        ksni::ToolTip {
+            title: "Loadout".into(),
+            description: self.status.summary().join("\n"),
+            ..Default::default()
+        }
+    }
+
     fn menu(&self) -> Vec<ksni::MenuItem<Self>> {
+        let mut items: Vec<ksni::MenuItem<Self>> = Vec::new();
+        let status = &self.status;
+        if !status.profiles.is_empty() {
+            let name = |name: &String| RadioItem {
+                label: plain(name),
+                ..Default::default()
+            };
+            items.extend([
+                RadioGroup {
+                    selected: status.active,
+                    select: Box::new(|tray: &mut Self, index, _| {
+                        ui::use_profile(&tray.window, index);
+                    }),
+                    options: status.profiles.iter().map(name).collect(),
+                }
+                .into(),
+                ksni::MenuItem::Separator,
+            ]);
+        }
+        let summary = status.summary();
+        if !summary.is_empty() {
+            items.extend(summary.iter().map(|line| {
+                let item = StandardItem {
+                    label: plain(line),
+                    enabled: false,
+                    ..Default::default()
+                };
+                item.into()
+            }));
+            items.push(ksni::MenuItem::Separator);
+        }
         let open = StandardItem {
             label: "Open Loadout".into(),
             activate: Box::new(|tray: &mut Self, _| ui::show_window(&tray.window)),
@@ -84,6 +140,20 @@ impl ksni::Tray for Tray {
             }),
             ..Default::default()
         };
-        vec![open.into(), quit.into()]
+        items.extend([open.into(), quit.into()]);
+        items
     }
+}
+
+impl Status {
+    /// The running game, then each battery.
+    fn summary(&self) -> Vec<String> {
+        let playing = self.game.iter().map(|game| format!("Playing {game}"));
+        playing.chain(self.batteries.iter().cloned()).collect()
+    }
+}
+
+/// Menus read a single underscore as a shortcut key.
+fn plain(label: &str) -> String {
+    label.replace('_', "__")
 }

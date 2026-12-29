@@ -87,6 +87,9 @@ fn run(hidden: bool) -> Result<()> {
 
     remote::serve(listener, app.as_weak());
     let tray = tray::start(&app, hidden);
+    if let Some(tray) = &tray {
+        state.connect_tray(tray.clone());
+    }
     app.window().on_close_requested(move || {
         // Without a tray there'd be nothing left to click, so closing quits instead.
         if !tray.as_ref().is_some_and(tray::is_visible) {

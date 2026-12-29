@@ -8,6 +8,8 @@ use crate::engine::{GearInfo, Msg, Snapshot};
 use crate::games::{self, Game};
 use crate::hidpp::{Effect, Kind, Setting};
 use crate::remote;
+use crate::tray::{self, Tray};
+use ksni::blocking::Handle;
 use slint::{Color, ComponentHandle, Model, ModelRc, SharedString, VecModel, Weak};
 use std::cell::{OnceCell, RefCell};
 use std::collections::BTreeMap;
@@ -73,6 +75,17 @@ pub fn publisher(app: &App) -> impl Fn(Snapshot) + Send + 'static {
     }
 }
 
+/// Like "Use now", for the profile at this place in the list.
+pub fn use_profile(window: &Weak<App>, index: usize) {
+    let _ = window.upgrade_in_event_loop(move |_| {
+        STATE.with(|state| {
+            if let Some(state) = state.get() {
+                state.use_profile(index);
+            }
+        });
+    });
+}
+
 /// Runs a command from another `loadout`, and waits for how it went.
 pub fn handle_request(window: &Weak<App>, request: String) -> remote::Answer {
     let (tx, rx) = channel();
@@ -131,6 +144,11 @@ pub struct State {
     /// What's typed in the game picker.
     search: RefCell<String>,
     engine: OnceCell<Sender<Msg>>,
+    tray: OnceCell<Handle<Tray>>,
+    /// What the tray was last told.
+    tray_status: RefCell<tray::Status>,
+    /// The profile in use, and the game that's running.
+    active: RefCell<(usize, Option<String>)>,
     gear: RefCell<Vec<GearInfo>>,
     /// Updated in place, so a band being dragged isn't replaced under the pointer.
     equalizer: Rc<VecModel<i32>>,
@@ -145,6 +163,9 @@ impl State {
             deleted: RefCell::default(),
             search: RefCell::default(),
             engine: OnceCell::new(),
+            tray: OnceCell::new(),
+            tray_status: RefCell::default(),
+            active: RefCell::default(),
             gear: RefCell::default(),
             equalizer: Rc::default(),
         });
@@ -167,7 +188,35 @@ impl State {
         let _ = self.engine.set(engine);
     }
 
+    pub fn connect_tray(&self, tray: Handle<Tray>) {
+        let _ = self.tray.set(tray);
+    }
+
+    fn update_tray(&self) {
+        let battery = |g: &GearInfo| Some(format!("{}  {}", g.name, g.battery?));
+        let (active, game) = self.active.borrow().clone();
+        let status = tray::Status {
+            profiles: self
+                .config
+                .borrow()
+                .profiles
+                .iter()
+                .map(|p| p.name.clone())
+                .collect(),
+            active,
+            game,
+            batteries: self.gear.borrow().iter().filter_map(battery).collect(),
+        };
+        if let Some(tray) = self.tray.get()
+            && *self.tray_status.borrow() != status
+        {
+            tray::show(tray, status.clone());
+            self.tray_status.replace(status);
+        }
+    }
+
     fn send_config(&self) {
+        self.update_tray();
         if let Some(engine) = self.engine.get() {
             let _ = engine.send(Msg::Config(self.config.borrow().clone()));
         }
@@ -300,7 +349,11 @@ impl State {
     }
 
     fn use_now(&self, app: &App) {
-        self.config.borrow_mut().manual = app.get_selected() as usize;
+        self.use_profile(app.get_selected() as usize);
+    }
+
+    fn use_profile(&self, index: usize) {
+        self.config.borrow_mut().manual = index;
         self.send_config();
     }
 
@@ -449,11 +502,13 @@ impl State {
         *self.gear.borrow_mut() = snapshot.gear;
         app.set_device(to_index(index));
         app.set_active(snapshot.active as i32);
-        app.set_playing(snapshot.game.unwrap_or_default().into());
+        app.set_playing(snapshot.game.as_deref().unwrap_or_default().into());
+        self.active.replace((snapshot.active, snapshot.game));
         app.set_notice(snapshot.notice.unwrap_or_default().into());
         app.set_locked(snapshot.locked);
         app.set_looked(true);
         self.sync(app);
+        self.update_tray();
     }
 
     /// Redraws everything that depends on the picked profile and device.
