@@ -48,6 +48,12 @@
       <image>https://raw.githubusercontent.com/DEVCORAL-XYZ/loadout/main/media/screenshots/add-game.png</image>
     </screenshot>
   </screenshots>
+  <releases>
+    <release version="0.1.0" date="2026-12-29">
+      <description><p>The first version.</p></description>
+      <url>https://github.com/DEVCORAL-XYZ/loadout/releases/tag/v0.1.0</url>
+    </release>
+  </releases>
   <provides>
     <binary>loadout</binary>
     <modalias>usb:v046Dp*</modalias>

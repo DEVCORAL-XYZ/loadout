@@ -59,9 +59,21 @@ so Loadout leaves it alone on that version. Mine is on 12.02.B0212 and it's fine
 
 ## Installing
 
-There's no release yet, so for now you'll need to build it. You need
-[Rust](https://rustup.rs) 1.96 or newer, and the fontconfig headers
-(`libfontconfig-dev` on Debian and Ubuntu, `fontconfig-devel` on Fedora).
+Get it from the [latest release](https://github.com/DEVCORAL-XYZ/loadout/releases/latest):
+
+| You're on | Download | Then |
+| --- | --- | --- |
+| Debian 12, Ubuntu 22.04, or newer | `.deb` | `sudo apt install ./loadout_*.deb` |
+| Fedora | `.rpm` | `sudo dnf install ./loadout-*.rpm` |
+| Anything else | `.AppImage` | `chmod +x Loadout-*.AppImage`, then open it |
+
+There's also a `.tar.gz` with an install script, and a `PKGBUILD` for Arch in
+[`packaging/arch`](packaging/arch). The AppImage asks for permission to use your
+gear the first time.
+
+To build it yourself you need [Rust](https://rustup.rs) 1.96 or newer, and the
+fontconfig headers (`libfontconfig-dev` on Debian and Ubuntu, `fontconfig-devel` on
+Fedora):
 
 ```sh
 git clone https://github.com/DEVCORAL-XYZ/loadout
@@ -71,8 +83,8 @@ sudo packaging/install.sh
 ```
 
 Then open Loadout from your app menu. To have it start with your desktop, turn on
-"Start when I log in" in Settings. To take it out again, run
-`sudo packaging/install.sh --remove`.
+"Start when I log in" in Settings. If you installed it with the script,
+`sudo packaging/install.sh --remove` takes it out again.
 
 ## Keyboard shortcuts
 
