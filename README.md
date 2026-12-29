@@ -20,8 +20,8 @@ goes back to how it was.
 ## What it does
 
 - Sets mouse DPI and lighting (solid, breathe, cycle or off) for each game
-- Finds your Steam games, desktop games and Minecraft. Anything else, just type
-  the program's name
+- Finds your Steam, Heroic (Epic, GOG, Amazon), Lutris and desktop games, and
+  Minecraft. Anything else, just type the program's name
 - Lets each device have its own settings, like keyboard brightness, or the
   equaliser, sidetone and auto-off on a headset
 - Shows DPI and battery live, plus firmware versions

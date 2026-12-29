@@ -1,8 +1,10 @@
 //! Finds installed games and works out which one is running.
 
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Game {
@@ -15,11 +17,17 @@ pub struct Game {
 #[serde(rename_all = "lowercase")]
 pub enum Rule {
     Steam(u32),
+    /// The ID Heroic gives a game from Epic, GOG, Amazon and so on.
+    Heroic(String),
+    /// The name of a game in Lutris.
+    Lutris(String),
     Process(String),
 }
 
 pub struct Process {
     steam: Option<u32>,
+    heroic: Option<String>,
+    lutris: Option<String>,
     names: Vec<String>,
     java: Option<String>,
 }
@@ -35,6 +43,8 @@ impl Game {
     pub fn is_running(&self, processes: &[Process]) -> bool {
         match &self.rule {
             Rule::Steam(id) => processes.iter().any(|p| p.steam == Some(*id)),
+            Rule::Heroic(id) => processes.iter().any(|p| p.heroic.as_ref() == Some(id)),
+            Rule::Lutris(name) => processes.iter().any(|p| p.lutris.as_ref() == Some(name)),
             Rule::Process(program) => {
                 let want = program_name(program);
                 !want.is_empty()
@@ -60,16 +70,21 @@ fn program_name(path: &str) -> String {
 
 impl Process {
     fn new(cmdline: &str, comm: &str, environ: &[u8]) -> Self {
-        let steam = environ
-            .split(|b| *b == 0)
-            .filter_map(|v| {
-                std::str::from_utf8(v)
-                    .ok()?
-                    .strip_prefix("SteamAppId=")?
-                    .parse()
-                    .ok()
+        let variable = |name: &str| {
+            environ.split(|b| *b == 0).find_map(|v| {
+                let value = v.strip_prefix(name.as_bytes())?.strip_prefix(b"=")?;
+                std::str::from_utf8(value).ok()
             })
-            .find(|id| *id != 0);
+        };
+        let steam = variable("SteamAppId")
+            .and_then(|id| id.parse().ok())
+            .filter(|id| *id != 0);
+        let heroic = variable("HEROIC_APP_NAME").map(str::to_string);
+        // Lutris runs each game under a helper that carries the game's name.
+        let lutris = cmdline
+            .trim_end_matches('\0')
+            .strip_prefix("lutris-wrapper: ")
+            .map(|name| name.trim().to_string());
         let mut names = vec![program_name(cmdline.split('\0').next().unwrap_or_default())];
         if comm.len() < 15 {
             names.push(program_name(comm)); // the kernel cuts longer names short
@@ -79,7 +94,13 @@ impl Process {
             .iter()
             .any(|n| n == "java" || n == "javaw")
             .then(|| cmdline.to_lowercase());
-        Process { steam, names, java }
+        Process {
+            steam,
+            heroic,
+            lutris,
+            names,
+            java,
+        }
     }
 }
 
@@ -105,7 +126,7 @@ pub fn running() -> Vec<Process> {
         .collect()
 }
 
-/// Steam library plus anything the desktop lists as a game.
+/// Steam, Heroic and Lutris libraries, plus anything the desktop lists as a game.
 pub fn installed() -> Vec<Game> {
     let home = std::env::home_dir().unwrap_or_default();
     let mut games = vec![Game {
@@ -133,6 +154,15 @@ pub fn installed() -> Vec<Game> {
             );
         }
     }
+    for root in [
+        ".config/heroic",
+        ".var/app/com.heroicgameslauncher.hgl/config/heroic",
+    ] {
+        for library in HEROIC_LIBRARIES {
+            let text = fs::read_to_string(home.join(root).join(library)).unwrap_or_default();
+            games.extend(heroic_games(&text));
+        }
+    }
     for dir in [
         home.join(".local/share/applications"),
         "/usr/share/applications".into(),
@@ -143,6 +173,7 @@ pub fn installed() -> Vec<Game> {
                 .filter_map(|text| desktop_game(text)),
         );
     }
+    games.extend(lutris_games(&lutris_list().unwrap_or_default()));
     games.sort_by_key(|g| g.name.to_lowercase());
     games.dedup_by(|a, b| a.name.eq_ignore_ascii_case(&b.name));
     games
@@ -179,6 +210,55 @@ fn steam_game(text: &str) -> Option<Game> {
         name,
         rule: Rule::Steam(id),
     })
+}
+
+/// Epic, GOG, Amazon and games added by hand, inside Heroic's config folder.
+const HEROIC_LIBRARIES: [&str; 4] = [
+    "store_cache/legendary_library.json",
+    "store_cache/gog_library.json",
+    "store_cache/nile_library.json",
+    "sideload_apps/library.json",
+];
+
+fn heroic_games(text: &str) -> Vec<Game> {
+    let library: Value = serde_json::from_str(text).unwrap_or_default();
+    // Which name the list has depends on the store.
+    let games = library["library"]
+        .as_array()
+        .or(library["games"].as_array());
+    games
+        .into_iter()
+        .flatten()
+        .filter(|g| g["is_installed"] == true)
+        .filter_map(|g| {
+            Some(Game {
+                name: g["title"].as_str()?.into(),
+                rule: Rule::Heroic(g["app_name"].as_str()?.into()),
+            })
+        })
+        .collect()
+}
+
+/// Asks Lutris itself, since its library is a database.
+fn lutris_list() -> Option<String> {
+    let output = Command::new("lutris")
+        .args(["--list-games", "--installed", "--json"])
+        .stderr(Stdio::null())
+        .output()
+        .ok()?;
+    String::from_utf8(output.stdout).ok()
+}
+
+fn lutris_games(text: &str) -> Vec<Game> {
+    let list: Value = serde_json::from_str(text).unwrap_or_default();
+    let names = list.as_array().into_iter().flatten();
+    names
+        .filter_map(|g| g["name"].as_str())
+        .map(|name| Game {
+            name: name.into(),
+            rule: Rule::Lutris(name.into()),
+        })
+        .collect()
 }
 
 fn desktop_game(text: &str) -> Option<Game> {
@@ -275,8 +355,54 @@ mod tests {
     }
 
     #[test]
+    fn heroic_games_are_found_and_matched() {
+        let epic = r#"{"library": [
+            {"app_name": "Quail", "title": "Fake Epic Game", "is_installed": true},
+            {"app_name": "Wren", "title": "Not installed", "is_installed": false},
+            {"app_name": "Broken"}
+        ]}"#;
+        let expected = Game {
+            name: "Fake Epic Game".into(),
+            rule: Rule::Heroic("Quail".into()),
+        };
+        assert_eq!(heroic_games(epic), std::slice::from_ref(&expected));
+        assert_eq!(heroic_games(&epic.replace("library", "games")), [expected]);
+        assert!(heroic_games("not json").is_empty());
+
+        let running = [Process::new(
+            "/games/quail.exe",
+            "quail.exe",
+            b"SteamAppId=0\0HEROIC_APP_NAME=Quail\0",
+        )];
+        assert!(game(Rule::Heroic("Quail".into())).is_running(&running));
+        assert!(!game(Rule::Heroic("Wren".into())).is_running(&running));
+        assert!(!game(Rule::Steam(0)).is_running(&running));
+    }
+
+    #[test]
+    fn lutris_games_are_found_and_matched() {
+        let list = r#"[{"id": 1, "slug": "quake-ii", "name": "Quake II"}, {"id": 2}]"#;
+        let quake = Game {
+            name: "Quake II".into(),
+            rule: Rule::Lutris("Quake II".into()),
+        };
+        assert_eq!(lutris_games(list), std::slice::from_ref(&quake));
+        assert!(lutris_games("").is_empty());
+
+        let running = Process::new("lutris-wrapper: Quake II\0\0\0", "lutris-wrapper:", b"");
+        assert!(quake.is_running(&[running]));
+        let lutris = Process::new("/usr/bin/lutris\0", "lutris", b"");
+        assert!(!quake.is_running(&[lutris]));
+    }
+
+    #[test]
     fn saved_format_round_trips() {
-        for rule in [Rule::Steam(620), Rule::Process("foo".into())] {
+        for rule in [
+            Rule::Steam(620),
+            Rule::Heroic("Quail".into()),
+            Rule::Lutris("Quake II".into()),
+            Rule::Process("foo".into()),
+        ] {
             let json = serde_json::to_string(&game(rule.clone())).unwrap();
             assert_eq!(serde_json::from_str::<Game>(&json).unwrap(), game(rule));
         }

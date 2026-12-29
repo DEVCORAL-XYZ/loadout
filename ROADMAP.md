@@ -5,10 +5,6 @@ isn't here and should be, open an issue.
 
 ## Next
 
-- **More mice.** Newer ones, like the PRO X SUPERLIGHT 2 and G502 X, set their
-  speed a different way that Loadout doesn't speak yet.
-- **More launchers.** Pick games installed with Heroic (Epic, GOG, Amazon) and
-  Lutris, not only Steam.
 - **Low battery notices.** Once per charge, and easy to turn off.
 - **Start on login.** One switch, instead of setting it up by hand.
 - **Proper packages.** Ready-made downloads, so you don't need Rust.
