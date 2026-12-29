@@ -5,7 +5,6 @@ isn't here and should be, open an issue.
 
 ## Next
 
-- **Proper packages.** Ready-made downloads, so you don't need Rust.
 
 ## Later
 

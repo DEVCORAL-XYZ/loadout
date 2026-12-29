@@ -1,0 +1,53 @@
+name: Release
+
+# Push a tag like v0.1.0 to build the downloads and draft a release.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch: # builds without releasing, to try it out
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    # Old enough for the result to run on most distros.
+    container: rust:1-bookworm
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check the tag matches the version
+        if: github.ref_type == 'tag'
+        run: grep -qx "version = \"${GITHUB_REF_NAME#v}\"" Cargo.toml
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-deb,cargo-generate-rpm
+      - name: Install system packages
+        run: apt-get update && apt-get install -y libfontconfig-dev
+      - name: Build
+        run: packaging/build.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: downloads
+          path: dist/
+
+  release:
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: downloads
+          path: dist
+      - name: Draft the release
+        run: gh release create "$GITHUB_REF_NAME" dist/* --draft --verify-tag --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
