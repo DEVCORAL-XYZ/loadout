@@ -383,20 +383,22 @@ impl State {
                 Ok(lines.collect::<Vec<_>>().join("\n"))
             }
             ("use", name) => {
-                let config = self.config.borrow();
                 let wanted = name.trim().to_lowercase();
-                let mut names = config.profiles.iter().map(|p| p.name.trim().to_lowercase());
-                let found = names.position(|n| n == wanted);
-                drop(names);
-                let index = found.ok_or(format!("there is no profile called \"{name}\""))?;
-                let name = config.profiles[index].name.clone();
+                let names = self
+                    .config
+                    .borrow()
+                    .profiles
+                    .iter()
+                    .map(|p| p.name.trim().to_lowercase())
+                    .collect::<Vec<_>>();
+                let index = names.iter().position(|n| *n == wanted);
+                self.use_by_command(index.ok_or(format!("there is no profile called \"{name}\""))?)
+            }
+            ("next", _) => {
+                let config = self.config.borrow();
+                let index = (config.manual + 1) % config.profiles.len();
                 drop(config);
-                self.use_profile(index);
-                // A running game decides, so this only counts afterwards.
-                Ok(match &self.active.borrow().1 {
-                    Some(game) => format!("Using {name} once {game} closes"),
-                    None => format!("Using {name}"),
-                })
+                self.use_by_command(index)
             }
             _ => Err("this Loadout doesn't know that command. Try restarting it".into()),
         }
@@ -404,6 +406,16 @@ impl State {
 
     fn use_now(&self, app: &App) {
         self.use_profile(app.get_selected() as usize);
+    }
+
+    fn use_by_command(&self, index: usize) -> remote::Answer {
+        self.use_profile(index);
+        let name = &self.config.borrow().profiles[index].name;
+        // A running game decides, so this only counts afterwards.
+        Ok(match &self.active.borrow().1 {
+            Some(game) => format!("Using {name} once {game} closes"),
+            None => format!("Using {name}"),
+        })
     }
 
     fn use_profile(&self, index: usize) {
@@ -1198,6 +1210,8 @@ mod tests {
         assert_eq!(ask("profiles").unwrap(), "* Desktop\n  New profile");
         assert_eq!(ask("use new PROFILE").unwrap(), "Using New profile");
         assert_eq!(window.state.config.borrow().manual, 1);
+        assert_eq!(ask("next").unwrap(), "Using Desktop"); // round to the start
+        assert_eq!(ask("next").unwrap(), "Using New profile");
         assert!(ask("use nothing").is_err());
         assert!(ask("dance").is_err());
         assert_eq!(window.state.config.borrow().manual, 1);

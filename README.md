@@ -67,6 +67,7 @@ shortcut or a Stream Deck:
 ```sh
 loadout profiles     # lists them, with a * by the one in use
 loadout use Xonotic
+loadout next         # goes round them one at a time
 ```
 
 ## Good to know

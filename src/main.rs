@@ -28,6 +28,7 @@ Usage: loadout [OPTION]
   --hidden     start in the system tray
   profiles     list your profiles
   use PROFILE  use a profile, like \"Use now\" does
+  next         use the next one in the list
   devices      list connected devices
   --version    print the version";
 
@@ -43,7 +44,7 @@ fn main() -> Result<()> {
             println!("loadout {}", env!("CARGO_PKG_VERSION"));
             Ok(())
         }
-        Some("profiles") => ask("profiles"),
+        Some(command @ ("profiles" | "next")) => ask(command),
         Some("use") => {
             let name: Vec<String> = std::env::args().skip(2).collect();
             ask(&format!("use {}", name.join(" ")))
