@@ -39,6 +39,7 @@ pub struct GearInfo {
     pub firmware: Option<String>,
     pub polling_hz: Option<u16>,
     pub has_lighting: bool,
+    pub has_patterns: bool,
     pub dpi_max: Option<u16>,
     pub brightness_max: u16,
     /// What the device is set to now.
@@ -277,6 +278,7 @@ impl Slot {
             firmware: self.dev.firmware.clone(),
             polling_hz: self.polling_hz,
             has_lighting: !self.dev.zones.is_empty(),
+            has_patterns: self.dev.has_patterns(),
             dpi_max: self.dev.dpi_steps.last().copied(),
             brightness_max: self.dev.brightness_max,
             values: self.values.clone(),

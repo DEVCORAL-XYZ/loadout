@@ -16,6 +16,9 @@ export global Effects {
     out property <int> breathe: 2;
     out property <int> cycle: 3;
     out property <int> off: 4;
+    // Only on devices with enough lights, so these come last.
+    out property <int> wave: 5;
+    out property <int> ripple: 6;
 }
 
 // Anything that can be clicked, or pressed with Enter or Space.
@@ -131,13 +134,16 @@ export component Segments inherits Rectangle {
     in property <int> current;
     in property <color> accent;
     callback picked(int);
-    property <length> cell: (self.width - 6px) / max(1, options.length);
-    height: 36px;
+    // More than five go on two rows.
+    property <int> columns: options.length > 5 ? 4 : max(1, options.length);
+    property <length> cell: (self.width - 6px) / columns;
+    height: 6px + ceil(options.length / columns) * 30px;
     border-radius: 10px;
     background: #0b0c10;
 
     Rectangle {
-        x: 3px + root.current * root.cell;
+        x: 3px + mod(root.current, root.columns) * root.cell;
+        y: 3px + floor(root.current / root.columns) * 30px;
         width: root.cell;
         height: 30px;
         border-radius: 8px;
@@ -145,15 +151,17 @@ export component Segments inherits Rectangle {
         background: root.accent.with-alpha(0.28);
         border-width: 1px;
         border-color: root.accent;
-        animate x {
+        animate x, y {
             duration: 240ms;
             easing: ease-out-quint;
         }
     }
 
     for option[i] in options: button := Clickable {
-        x: 3px + i * root.cell;
+        x: 3px + mod(i, root.columns) * root.cell;
+        y: 3px + floor(i / root.columns) * 30px;
         width: root.cell;
+        height: 30px;
         label: option;
         clicked => { root.picked(i); }
 

@@ -102,34 +102,45 @@ pub enum Effect {
     Static,
     Breathe,
     Cycle,
+    /// A rainbow moving across the keys.
+    Wave,
+    /// Spreads out from each key you press.
+    Ripple,
 }
 
 impl Effect {
-    fn id(self) -> u16 {
-        match self {
-            Self::Off => 0x00,
-            Self::Static => 0x01,
-            Self::Breathe => 0x0A,
-            Self::Cycle => 0x03,
-        }
-    }
-
-    fn params(self, [r, g, b]: [u8; 3]) -> [u8; 10] {
+    /// Every way to ask for this effect, best first: its ID and settings. Devices
+    /// have different versions, and a mouse with one light can't do a wave at all, so
+    /// those end with the closest thing to it.
+    fn options(self, [r, g, b]: [u8; 3]) -> Vec<(u16, [u8; 10])> {
         const PERIOD: [u8; 2] = 5000u16.to_be_bytes();
-        let mut p = [0; 10];
+        const RIPPLE_PERIOD: [u8; 2] = 20u16.to_be_bytes();
+        const TO_THE_RIGHT: u8 = 1;
+        let [p1, p2] = PERIOD;
+        let [q1, q2] = RIPPLE_PERIOD;
+        let mut options = match self {
+            Self::Off => vec![(0x00, [0; 10])],
+            Self::Static => vec![(0x01, [r, g, b, 0, 0, 0, 0, 0, 0, 0])],
+            Self::Breathe => vec![(0x0A, [r, g, b, p1, p2, 0, 100, 0, 0, 0])],
+            Self::Cycle => vec![
+                (0x03, [0, 0, 0, 0, 0, p1, p2, 100, 0, 0]),
+                (0x15, [0, 255, 0, 0, 0, 0, p1, p2, 100, 0]),
+            ],
+            Self::Wave => vec![
+                (0x16, [0, 255, 0, 0, 0, 0, p1, p2, 100, TO_THE_RIGHT]),
+                (0x04, [0, 0, 0, 0, 0, 0, p1, p2, 0, TO_THE_RIGHT]),
+            ],
+            Self::Ripple => vec![
+                (0x17, [r, g, b, 255, 0, 0, q1, q2, 0, 0]),
+                (0x0B, [r, g, b, 0, q1, q2, 0, 0, 0, 0]),
+            ],
+        };
         match self {
-            Self::Off => {}
-            Self::Static => p[..3].copy_from_slice(&[r, g, b]),
-            Self::Breathe => {
-                p[..5].copy_from_slice(&[r, g, b, PERIOD[0], PERIOD[1]]);
-                p[6] = 100;
-            }
-            Self::Cycle => {
-                p[5..7].copy_from_slice(&PERIOD);
-                p[7] = 100;
-            }
+            Self::Wave => options.extend(Self::Cycle.options([r, g, b])),
+            Self::Ripple => options.extend(Self::Static.options([r, g, b])),
+            _ => {}
         }
-        p
+        options
     }
 }
 
@@ -621,6 +632,13 @@ impl Device {
         Ok(zones)
     }
 
+    /// Whether it has enough lights for waves and ripples.
+    pub fn has_patterns(&self) -> bool {
+        const PATTERNS: [u16; 4] = [0x04, 0x0B, 0x16, 0x17];
+        let mut effects = self.zones.iter().flat_map(|z| &z.effects);
+        effects.any(|(_, id)| PATTERNS.contains(id))
+    }
+
     /// Apply one effect to every zone, until the device loses power.
     pub fn set_lighting(&mut self, effect: Effect, color: [u8; 3]) -> Result<()> {
         let rgb = self.features.contains_key(&feature::RGB_EFFECTS);
@@ -631,11 +649,13 @@ impl Device {
             self.call(feature::COLOR_LED, 8, &[1])?;
         }
         for zone in self.zones.clone() {
-            let Some((slot, _)) = zone.effects.iter().find(|(_, id)| *id == effect.id()) else {
+            let slot = |id| zone.effects.iter().find(|(_, e)| *e == id).map(|e| e.0);
+            let mut options = effect.options(color).into_iter();
+            let Some((slot, params)) = options.find_map(|(id, p)| Some((slot(id)?, p))) else {
                 continue;
             };
-            let mut msg = vec![zone.index, *slot];
-            msg.extend(effect.params(color));
+            let mut msg = vec![zone.index, slot];
+            msg.extend(params);
             if rgb {
                 msg.push(1); // apply now, in RAM only
                 self.call(feature::RGB_EFFECTS, 1, &msg)?;
@@ -741,7 +761,7 @@ fn voltage_to_percent(mv: u16) -> u8 {
 
 #[cfg(test)]
 mod tests {
-    use super::fake::fake_mouse;
+    use super::fake::{fake_mouse, full_mouse};
     use super::*;
 
     #[test]
@@ -852,18 +872,32 @@ mod tests {
     }
 
     #[test]
+    fn effects_fall_back_to_what_the_device_has() {
+        let (mut mouse, remote) = full_mouse().open();
+        assert!(!mouse.has_patterns());
+        mouse.set_lighting(Effect::Ripple, [1, 2, 3]).unwrap();
+        let calls = remote.calls.lock().unwrap();
+        let (_, _, params) = calls.last().unwrap();
+        // Light 0, its effect in slot 0, which is a solid color.
+        assert_eq!(params[..5], [0, 0, 1, 2, 3]);
+    }
+
+    #[test]
     fn effect_payloads() {
-        assert_eq!(
-            Effect::Static.params([1, 2, 3]),
-            [1, 2, 3, 0, 0, 0, 0, 0, 0, 0]
-        );
-        assert_eq!(
-            Effect::Breathe.params([1, 2, 3]),
-            [1, 2, 3, 0x13, 0x88, 0, 100, 0, 0, 0]
-        );
-        assert_eq!(
-            Effect::Cycle.params([1, 2, 3]),
-            [0, 0, 0, 0, 0, 0x13, 0x88, 100, 0, 0]
-        );
+        let first = |effect: Effect| effect.options([1, 2, 3])[0];
+        let expected = [
+            (Effect::Static, 0x01, [1, 2, 3, 0, 0, 0, 0, 0, 0, 0]),
+            (
+                Effect::Breathe,
+                0x0A,
+                [1, 2, 3, 0x13, 0x88, 0, 100, 0, 0, 0],
+            ),
+            (Effect::Cycle, 0x03, [0, 0, 0, 0, 0, 0x13, 0x88, 100, 0, 0]),
+            (Effect::Wave, 0x16, [0, 255, 0, 0, 0, 0, 0x13, 0x88, 100, 1]),
+            (Effect::Ripple, 0x17, [1, 2, 3, 255, 0, 0, 0, 20, 0, 0]),
+        ];
+        for (effect, id, params) in expected {
+            assert_eq!(first(effect), (id, params));
+        }
     }
 }

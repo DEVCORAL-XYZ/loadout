@@ -40,6 +40,7 @@ export struct DeviceView {
     kind: GearKind,
     online: bool,
     has-lighting: bool,
+    has-patterns: bool, // enough lights for waves and ripples
     look: Look, // the default effect follows the profile
     has-brightness: bool,
     brightness: int,
@@ -264,10 +265,10 @@ export component App inherits Window {
     }
 
     pure function has-own-color(effect: int) -> bool {
-        return effect == Effects.solid || effect == Effects.breathe;
+        return effect == Effects.solid || effect == Effects.breathe || effect == Effects.ripple;
     }
     pure function moves(look: Look) -> bool {
-        return look.effect == Effects.breathe || look.effect == Effects.cycle;
+        return look.effect == Effects.breathe || look.effect == Effects.cycle || look.effect == Effects.wave;
     }
     pure function tint(look: Look) -> color {
         if look.effect == Effects.default || look.effect == Effects.off {
@@ -276,7 +277,7 @@ export component App inherits Window {
         return look.color;
     }
     pure function lit(look: Look) -> color {
-        if look.effect == Effects.cycle {
+        if look.effect == Effects.cycle || look.effect == Effects.wave {
             return hsv(phase / 5 * 360, 0.8, 1);
         }
         return tint(look);
@@ -423,6 +424,7 @@ export component App inherits Window {
                             width: min(500px, root.width - 306px - 360px);
                             glow: lit(root.keyboard-look);
                             level: strength(root.keyboard-look);
+                            wave: root.keyboard-look.effect == Effects.wave ? root.phase / 5 : -1;
                             opacity: in-focus(GearKind.keyboard) ? 1 : 0.3;
                             animate opacity { duration: 220ms; }
 
@@ -500,7 +502,7 @@ export component App inherits Window {
                         title: "Lighting";
 
                         Segments {
-                            options: ["Default", "Solid", "Breathe", "Cycle", "Off"];
+                            options: ["Default", "Solid", "Breathe", "Cycle", "Off", "Wave", "Ripple"];
                             current: root.current.effect;
                             accent: root.base;
                             picked(i) => { root.set-effect(i); }
@@ -522,7 +524,8 @@ export component App inherits Window {
                         title: "Lighting";
 
                         Segments {
-                            options: ["Shared", "Solid", "Breathe", "Cycle", "Off"];
+                            options: root.view.has-patterns ? ["Shared", "Solid", "Breathe", "Cycle", "Off", "Wave", "Ripple"]
+                                : ["Shared", "Solid", "Breathe", "Cycle", "Off"];
                             current: root.view.look.effect;
                             accent: root.base;
                             picked(i) => { root.set-effect(i); }

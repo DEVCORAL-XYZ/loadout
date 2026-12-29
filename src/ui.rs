@@ -16,12 +16,14 @@ use std::sync::mpsc::Sender;
 slint::include_modules!();
 
 /// In the order of the `Effects` global in `ui/widgets.slint`.
-const EFFECTS: [Option<Effect>; 5] = [
+const EFFECTS: [Option<Effect>; 7] = [
     None,
     Some(Effect::Static),
     Some(Effect::Breathe),
     Some(Effect::Cycle),
     Some(Effect::Off),
+    Some(Effect::Wave),
+    Some(Effect::Ripple),
 ];
 
 /// Minutes, in the order of the buttons in the window.
@@ -528,6 +530,7 @@ fn device_view(
         kind: device.kind.into(),
         online: device.online,
         has_lighting: device.has_lighting,
+        has_patterns: device.has_patterns,
         look: own.lighting.into(),
         has_brightness: has(Setting::Brightness),
         brightness: shown(Setting::Brightness).into(),
