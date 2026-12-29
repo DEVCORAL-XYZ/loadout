@@ -1,5 +1,6 @@
 //! Connects the window in `ui/app.slint` to the profiles and the engine.
 
+use crate::battery;
 use crate::config::{Config, DeviceSettings, Lighting, Profile, Target};
 use crate::engine::{GearInfo, Msg, Snapshot};
 use crate::games::{self, Game};
@@ -111,6 +112,7 @@ impl State {
         });
         app.set_eq_levels(state.equalizer.clone().into());
         app.set_auto_switch(state.config.borrow().auto_switch);
+        app.set_battery_notices(state.config.borrow().battery_notices);
         app.set_profiles(state.profiles.clone().into());
         app.invoke_reset_name();
         connect_callbacks(app, &state);
@@ -183,6 +185,11 @@ impl State {
 
     fn set_auto(&self, on: bool) {
         self.config.borrow_mut().auto_switch = on;
+        self.send_config();
+    }
+
+    fn set_battery_notices(&self, on: bool) {
+        self.config.borrow_mut().battery_notices = on;
         self.send_config();
     }
 
@@ -408,6 +415,9 @@ fn connect_callbacks(app: &App, state: &Rc<State>) {
     on!(on_delete_profile, |app, state| state.delete_profile(app));
     on!(on_use_now, |app, state| state.use_now(app));
     on!(on_set_auto, |_app, state, on| state.set_auto(on));
+    on!(on_set_battery_notices, |_app, state, on| {
+        state.set_battery_notices(on);
+    });
     on!(on_rename, |app, state, name| {
         state.edit_profile(app, |p| p.name = name.into());
     });
@@ -530,7 +540,7 @@ impl From<&GearInfo> for Gear {
         Gear {
             name: gear.name.as_str().into(),
             status: status.into(),
-            low_battery: gear.battery.is_some_and(|b| b.percent <= 15),
+            low_battery: gear.battery.is_some_and(|b| b.percent <= battery::LOW),
             online: gear.online,
         }
     }

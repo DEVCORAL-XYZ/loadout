@@ -42,8 +42,10 @@ pub struct Target {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)] // so files saved by older versions still load
 pub struct Config {
     pub auto_switch: bool,
+    pub battery_notices: bool,
     /// Never empty. The first one applies when no game is running.
     pub profiles: Vec<Profile>,
     /// Picked by hand with "Use now".
@@ -63,6 +65,7 @@ impl Default for Config {
         };
         Config {
             auto_switch: true,
+            battery_notices: true,
             profiles: vec![desktop],
             manual: 0,
         }

@@ -2492,6 +2492,7 @@ dependencies = [
  "serde_json",
  "slint",
  "slint-build",
+ "zbus 6.10.0",
 ]
 
 [[package]]

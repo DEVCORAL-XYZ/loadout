@@ -25,6 +25,7 @@ goes back to how it was.
 - Lets each device have its own settings, like keyboard brightness, or the
   equaliser, sidetone and auto-off on a headset
 - Shows DPI and battery live, plus firmware versions
+- Tells you once when a battery is running low, and never nags
 - Sits in the system tray while you play
 
 ## Will it work with my stuff?

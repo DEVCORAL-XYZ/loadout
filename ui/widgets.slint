@@ -515,3 +515,54 @@ export component Field inherits Rectangle {
         }
     }
 }
+
+// A panel over a dimmed window. Closes with Escape or a click outside.
+export component Dialog inherits Rectangle {
+    in property <string> title;
+    in property <length> panel-width: 460px;
+    in property <length> panel-height: 520px;
+    callback closed;
+    background: #000000a8;
+
+    TouchArea {
+        clicked => { root.closed(); }
+    }
+
+    keys := FocusScope {
+        width: root.panel-width;
+        height: root.panel-height;
+        init => { self.focus(); }
+        key-pressed(e) => {
+            if e.text == Key.Escape {
+                root.closed();
+                return accept;
+            }
+            reject
+        }
+
+        Rectangle {
+            background: #161920;
+            border-radius: 18px;
+            border-width: 1px;
+            border-color: #ffffff1c;
+            drop-shadow-blur: 50px;
+            drop-shadow-color: #000000;
+
+            TouchArea { }
+
+            VerticalLayout {
+                padding: 22px;
+                spacing: 14px;
+
+                Text {
+                    text: root.title;
+                    color: Theme.text;
+                    font-size: 18px;
+                    font-weight: 700;
+                }
+
+                @children
+            }
+        }
+    }
+}

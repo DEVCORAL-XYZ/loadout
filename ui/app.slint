@@ -3,6 +3,7 @@ import {
     Button,
     Clickable,
     Dial,
+    Dialog,
     Effects,
     Equalizer,
     Fact,
@@ -200,6 +201,8 @@ export component App inherits Window {
     in property <int> dpi-max: 25600;
     in-out property <int> selected: 0;
     in-out property <bool> auto-switch: true;
+    in-out property <bool> battery-notices: true;
+    property <bool> settings-open;
     property <bool> picking;
     property <UiProfile> current: profiles[selected];
 
@@ -233,6 +236,7 @@ export component App inherits Window {
     callback reset-dpi();
     callback use-now();
     callback set-auto(bool);
+    callback set-battery-notices(bool);
     callback open-library();
     callback search-library(string);
     callback add-game(string);
@@ -341,10 +345,9 @@ export component App inherits Window {
                     clicked => { root.add-profile(); }
                 }
 
-                SwitchRow {
-                    text: "Switch when a game starts";
-                    checked <=> root.auto-switch;
-                    toggled => { root.set-auto(self.checked); }
+                Button {
+                    text: "Settings";
+                    clicked => { root.settings-open = true; }
                 }
             }
         }
@@ -685,82 +688,85 @@ export component App inherits Window {
         }
     }
 
-    if root.picking: Rectangle {
-        background: #000000a8;
+    if root.picking: Dialog {
+        title: "Add a game";
+        closed => { root.picking = false; }
 
-        TouchArea {
-            clicked => { root.picking = false; }
+        search := Field {
+            placeholder: "Search, or type a program name";
+            edited(t) => { root.search-library(t); }
+            accepted(t) => { if t != "" { root.add-game(t); root.picking = false; } }
+            init => { self.focus-input(); }
+            cancelled => { root.picking = false; }
+        }
+
+        Flickable {
+            vertical-stretch: 1;
+            content-height: found.preferred-height;
+
+            found := VerticalLayout {
+                alignment: start;
+                spacing: 2px;
+                for g in root.library: Button {
+                    text: g;
+                    flat: true;
+                    clicked => { root.add-game(g); root.picking = false; }
+                }
+                if root.library.length == 0: Text {
+                    text: root.library-loading ? "Looking for your games..."
+                        : search.text == "" ? "No installed games found. Type the game's program name instead."
+                        : "Not in your library. Add it by program name.";
+                    color: Theme.text-dim;
+                    wrap: word-wrap;
+                }
+            }
+        }
+
+        HorizontalLayout {
+            spacing: 10px;
+            alignment: end;
+
+            Button {
+                text: "Cancel";
+                clicked => { root.picking = false; }
+            }
+
+            if search.text != "": Button {
+                text: "Add “" + search.text + "”";
+                primary: true;
+                accent: root.base;
+                clicked => { root.add-game(search.text); root.picking = false; }
+            }
+        }
+    }
+
+    if root.settings-open: Dialog {
+        title: "Settings";
+        panel-height: 260px;
+        closed => { root.settings-open = false; }
+
+        SwitchRow {
+            text: "Switch profiles when a game starts";
+            checked <=> root.auto-switch;
+            toggled => { root.set-auto(self.checked); }
+        }
+
+        SwitchRow {
+            text: "Tell me when a battery is low";
+            checked <=> root.battery-notices;
+            toggled => { root.set-battery-notices(self.checked); }
         }
 
         Rectangle {
-            width: 460px;
-            height: 520px;
-            background: #161920;
-            border-radius: 18px;
-            border-width: 1px;
-            border-color: #ffffff1c;
-            drop-shadow-blur: 50px;
-            drop-shadow-color: #000000;
+            vertical-stretch: 1;
+        }
 
-            TouchArea { }
+        HorizontalLayout {
+            alignment: end;
 
-            VerticalLayout {
-                padding: 22px;
-                spacing: 14px;
-
-                Text {
-                    text: "Add a game";
-                    color: Theme.text;
-                    font-size: 18px;
-                    font-weight: 700;
-                }
-
-                search := Field {
-                    placeholder: "Search, or type a program name";
-                    edited(t) => { root.search-library(t); }
-                    accepted(t) => { if t != "" { root.add-game(t); root.picking = false; } }
-                    init => { self.focus-input(); }
-                    cancelled => { root.picking = false; }
-                }
-
-                Flickable {
-                    vertical-stretch: 1;
-                    content-height: found.preferred-height;
-
-                    found := VerticalLayout {
-                        alignment: start;
-                        spacing: 2px;
-                        for g in root.library: Button {
-                            text: g;
-                            flat: true;
-                            clicked => { root.add-game(g); root.picking = false; }
-                        }
-                        if root.library.length == 0: Text {
-                            text: root.library-loading ? "Looking for your games..."
-                                : search.text == "" ? "No installed games found. Type the game's program name instead."
-                                : "Not in your library. Add it by program name.";
-                            color: Theme.text-dim;
-                            wrap: word-wrap;
-                        }
-                    }
-                }
-
-                HorizontalLayout {
-                    spacing: 10px;
-                    alignment: end;
-
-                    Button {
-                        text: "Cancel";
-                        clicked => { root.picking = false; }
-                    }
-
-                    if search.text != "": Button {
-                        text: "Add “" + search.text + "”";
-                        primary: true;
-                        accent: root.base;
-                        clicked => { root.add-game(search.text); root.picking = false; }
-                    }
-                }
+            Button {
+                text: "Done";
+                clicked => { root.settings-open = false; }
             }
         }
     }

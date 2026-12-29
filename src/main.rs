@@ -1,5 +1,6 @@
 //! Loadout: automatic per-game profiles for Logitech G gear.
 
+mod battery;
 mod config;
 mod engine;
 mod games;

@@ -1,5 +1,6 @@
 //! Background thread that owns the devices and applies the active profile.
 
+use crate::battery;
 use crate::config::{Config, Lighting, Target};
 use crate::games::{self, Process};
 use crate::hidpp::{self, Battery, Device, EqualizerInfo, Kind, Setting};
@@ -278,6 +279,7 @@ pub fn start(
         permission_denied: false,
         next_tick: Instant::now(),
         next_battery: Instant::now() + BATTERY_EVERY,
+        battery_watch: battery::Watch::default(),
     };
     (tx, std::thread::spawn(move || engine.run(publish)))
 }
@@ -295,6 +297,7 @@ struct Engine {
     permission_denied: bool,
     next_tick: Instant,
     next_battery: Instant,
+    battery_watch: battery::Watch,
 }
 
 impl Engine {
@@ -397,6 +400,12 @@ impl Engine {
             } else {
                 // In case a mouse doesn't announce changes.
                 slot.read_values(&[Setting::Dpi]);
+            }
+            if let Some(battery) = slot.battery
+                && self.battery_watch.is_news(&slot.dev.name, battery)
+                && self.config.battery_notices
+            {
+                battery::notify(&short_name(&slot.dev.name), battery);
             }
         }
     }
