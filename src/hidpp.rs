@@ -313,8 +313,11 @@ impl Device {
                 return match (buf[2], buf[5]) {
                     (0xFF, 8) => Ok(Answer::Busy),
                     (0xFF, code) => bail!("device refused: {}", refusal(code)),
-                    // The older HID++ 1.0, which is what receivers speak.
-                    (_, code) => bail!("not a HID++ 2.0 device (error {code:#04x})"),
+                    // Receivers speak the older HID++ 1.0, also on behalf of devices
+                    // that are out of reach.
+                    (_, 1) => bail!("this is a receiver or an older device"),
+                    (_, 4 | 8 | 9) => bail!("asleep or switched off"),
+                    (_, code) => bail!("unknown error {code:#04x} from its receiver"),
                 };
             }
         }
