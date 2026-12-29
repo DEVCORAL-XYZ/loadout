@@ -112,6 +112,9 @@ component ProfileCard inherits Clickable {
     in property <string> no-games;
     in property <bool> selected;
     in property <bool> live;
+    // Where a dragged card would land: above this one, below it, or neither.
+    in property <bool> drop-above;
+    in property <bool> drop-below;
     height: 62px;
     border-radius: 12px;
     background: selected ? #1e212a : root.has-hover || root.has-focus ? #171a21 : transparent;
@@ -119,6 +122,13 @@ component ProfileCard inherits Clickable {
     border-color: Theme.text-dim;
     animate background { duration: 140ms; }
     label: data.name;
+
+    if drop-above || drop-below: Rectangle {
+        y: drop-above ? -3px : parent.height + 1px;
+        height: 2px;
+        border-radius: 1px;
+        background: Theme.text;
+    }
 
     Rectangle {
         x: 12px;
@@ -244,6 +254,7 @@ export component App inherits Window {
     callback set-preset(int);
     callback reset-equalizer();
     callback add-profile();
+    callback move-profile(int, int);
     callback duplicate-profile();
     callback delete-profile();
     callback undo-delete();
@@ -346,6 +357,10 @@ export component App inherits Window {
                 }
 
                 scroller := Flickable {
+                    property <int> dragged: -1;
+                    property <int> drop: -1;
+                    // Dragging moves a card. The wheel still scrolls.
+                    interactive: false;
                     // Scrolls just far enough to show the picked profile.
                     function reveal() {
                         let top = root.selected * 66px;
@@ -364,7 +379,37 @@ export component App inherits Window {
                             data: p;
                             selected: i == root.selected;
                             live: i == root.active;
+                            drop-above: scroller.drop == i && scroller.drop < scroller.dragged;
+                            drop-below: scroller.drop == i && scroller.drop > scroller.dragged;
+                            opacity: scroller.dragged == i && scroller.drop != i ? 0.4 : 1;
                             clicked => { root.selected = i; }
+                            changed mouse-y => {
+                                if self.pressed && i > 0 {
+                                    let cards = floor(self.mouse-y / (self.height + list.spacing));
+                                    scroller.dragged = i;
+                                    scroller.drop = clamp(i + cards, 1, root.profiles.length - 1);
+                                }
+                            }
+                            released => {
+                                let to = scroller.drop;
+                                let was-dragged = scroller.dragged == i && to != i;
+                                scroller.dragged = -1;
+                                scroller.drop = -1;
+                                if was-dragged { root.move-profile(i, to); }
+                            }
+                            other-key(e) => {
+                                if e.modifiers.alt && i > 0 {
+                                    if e.text == Key.UpArrow && i > 1 {
+                                        root.move-profile(i, i - 1);
+                                        return accept;
+                                    }
+                                    if e.text == Key.DownArrow && i < root.profiles.length - 1 {
+                                        root.move-profile(i, i + 1);
+                                        return accept;
+                                    }
+                                }
+                                reject
+                            }
                         }
                     }
                 }

@@ -33,7 +33,12 @@ export component Clickable inherits Rectangle {
     in property <string> label;
     out property <bool> has-hover: touch.has-hover;
     out property <bool> has-focus: focus.has-focus;
+    out property <bool> pressed: touch.pressed;
+    out property <length> mouse-y: touch.mouse-y;
     callback clicked;
+    callback released;
+    callback other-key(KeyEvent) -> EventResult;
+    other-key(e) => { reject }
     accessible-role: button;
     accessible-label: label;
     accessible-action-default => { root.clicked(); }
@@ -44,12 +49,13 @@ export component Clickable inherits Rectangle {
                 root.clicked();
                 return accept;
             }
-            reject
+            root.other-key(e)
         }
     }
 
     touch := TouchArea {
         mouse-cursor: pointer;
+        pointer-event(e) => { if e.kind == PointerEventKind.up { root.released(); } }
         clicked => { root.clicked(); }
     }
 

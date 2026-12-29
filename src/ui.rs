@@ -247,6 +247,29 @@ impl State {
         self.insert_profile(app, count, profile);
     }
 
+    /// The first profile with a running game wins, so the order matters.
+    fn move_profile(&self, app: &App, from: usize, to: usize) {
+        let count = self.profiles.row_count();
+        if from == to || !(1..count).contains(&from) || !(1..count).contains(&to) {
+            return; // the desktop profile stays first
+        }
+        let row = self.profiles.remove(from);
+        self.profiles.insert(to, row);
+        {
+            let mut config = self.config.borrow_mut();
+            let profile = config.profiles.remove(from);
+            config.profiles.insert(to, profile);
+            config.manual = match config.manual {
+                m if m == from => to,
+                m if from < m && m <= to => m - 1,
+                m if to <= m && m < from => m + 1,
+                m => m,
+            };
+        }
+        app.set_selected(to as i32);
+        self.send_config();
+    }
+
     fn duplicate_profile(&self, app: &App) {
         let selected = app.get_selected() as usize;
         let mut copy = self.config.borrow().profiles[selected].clone();
@@ -590,6 +613,9 @@ fn connect_callbacks(app: &App, state: &Rc<State>) {
     on!(on_view_changed, |app, state| state.sync(app));
 
     on!(on_add_profile, |app, state| state.add_profile(app));
+    on!(on_move_profile, |app, state, from, to| {
+        state.move_profile(app, from as usize, to as usize);
+    });
     on!(on_duplicate_profile, |app, state| state
         .duplicate_profile(app));
     on!(on_share_profile, |app, state| state.share_profile(app));
@@ -948,6 +974,42 @@ mod tests {
             .invoke_accessible_increment_action();
         let [r, g, b] = window.profile().color;
         assert!((r, g) == (255, 0) && b < 80, "{:?}", (r, g, b));
+    }
+
+    #[test]
+    fn profiles_can_be_moved() {
+        let window = Window::open();
+        for _ in 0..2 {
+            window.app.invoke_add_profile();
+        }
+        let names = ["A", "B", "C", "D"];
+        let order = || -> String {
+            let config = window.state.config.borrow();
+            config.profiles.iter().map(|p| p.name.as_str()).collect()
+        };
+        for (profile, name) in window
+            .state
+            .config
+            .borrow_mut()
+            .profiles
+            .iter_mut()
+            .zip(names)
+        {
+            profile.name = name.into();
+        }
+        window.state.config.borrow_mut().manual = 2; // C
+        let steps = [
+            (1, 3, "ACDB"),
+            (3, 2, "ACBD"),
+            (0, 2, "ACBD"),
+            (1, 0, "ACBD"),
+            (1, 9, "ACBD"),
+        ];
+        for (from, to, expected) in steps {
+            window.app.invoke_move_profile(from, to);
+            assert_eq!(order(), expected);
+            assert_eq!(window.state.config.borrow().manual, 1);
+        }
     }
 
     #[test]
