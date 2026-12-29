@@ -34,14 +34,17 @@ mod feature {
     pub const UNIFIED_BATTERY: u16 = 0x1004;
     pub const ADC: u16 = 0x1F20;
     pub const ADJUSTABLE_DPI: u16 = 0x2201;
+    /// Newer mice, like the PRO X SUPERLIGHT 2, have this instead.
+    pub const EXTENDED_DPI: u16 = 0x2202;
     pub const BRIGHTNESS: u16 = 0x8040;
     pub const REPORT_RATE: u16 = 0x8060;
+    pub const EXTENDED_REPORT_RATE: u16 = 0x8061;
     pub const COLOR_LED: u16 = 0x8070;
     pub const RGB_EFFECTS: u16 = 0x8071;
     pub const ONBOARD_PROFILES: u16 = 0x8100;
     pub const SIDETONE: u16 = 0x8300;
     pub const EQUALIZER: u16 = 0x8310;
-    pub const ALL: [u16; 14] = [
+    pub const ALL: [u16; 16] = [
         ONBOARD_PROFILES,
         FIRMWARE,
         BRIGHTNESS,
@@ -53,7 +56,9 @@ mod feature {
         UNIFIED_BATTERY,
         ADC,
         ADJUSTABLE_DPI,
+        EXTENDED_DPI,
         REPORT_RATE,
+        EXTENDED_REPORT_RATE,
         COLOR_LED,
         RGB_EFFECTS,
     ];
@@ -362,6 +367,7 @@ impl Device {
         let indexes: Vec<u8> = [
             feature::ONBOARD_PROFILES,
             feature::ADJUSTABLE_DPI,
+            feature::EXTENDED_DPI,
             feature::BRIGHTNESS,
         ]
         .iter()
@@ -401,11 +407,20 @@ impl Device {
 
     pub fn supports(&self, setting: Setting) -> bool {
         self.features.contains_key(&setting.feature())
+            || (setting == Setting::Dpi && self.has_extended_dpi())
+    }
+
+    fn has_extended_dpi(&self) -> bool {
+        self.features.contains_key(&feature::EXTENDED_DPI)
     }
 
     pub fn get(&mut self, setting: Setting) -> Result<u16> {
         let id = setting.feature();
         Ok(match setting {
+            Setting::Dpi if self.has_extended_dpi() => {
+                let r = self.call(feature::EXTENDED_DPI, 5, &[0])?;
+                u16::from_be_bytes([r[1], r[2]])
+            }
             Setting::Dpi => {
                 let r = self.call(id, 2, &[0])?;
                 let current = u16::from_be_bytes([r[1], r[2]]);
@@ -439,6 +454,7 @@ impl Device {
         let [hi, lo] = value.to_be_bytes();
         let id = setting.feature();
         match setting {
+            Setting::Dpi if self.has_extended_dpi() => self.set_extended_dpi(value)?,
             Setting::Dpi => self.call(id, 3, &[0, hi, lo])?,
             Setting::Brightness => self.call(id, 2, &[hi, lo])?,
             Setting::Sidetone => self.call(id, 1, &[lo])?,
@@ -448,6 +464,21 @@ impl Device {
             return self.get(setting); // keyboards round it to one of a few levels
         }
         Ok(value)
+    }
+
+    fn set_extended_dpi(&mut self, value: u16) -> Result<[u8; 16]> {
+        const HAS_SEPARATE_Y: u8 = 1;
+        let [hi, lo] = value.to_be_bytes();
+        let abilities = self.call(feature::EXTENDED_DPI, 1, &[0])?[2];
+        // The lift-off distance is sent along with the speed, so keep what's set.
+        let lift_off = self.call(feature::EXTENDED_DPI, 5, &[0])?[9];
+        let [y_hi, y_lo] = if abilities & HAS_SEPARATE_Y == 0 {
+            [0, 0]
+        } else {
+            [hi, lo]
+        };
+        let msg = [0, hi, lo, y_hi, y_lo, lift_off];
+        self.call(feature::EXTENDED_DPI, 6, &msg)
     }
 
     pub fn equalizer_info(&mut self) -> Result<EqualizerInfo> {
@@ -497,14 +528,26 @@ impl Device {
 
     /// Polling rate in Hz.
     pub fn report_rate(&mut self) -> Option<u16> {
+        const EXTENDED: [u16; 7] = [125, 250, 500, 1000, 2000, 4000, 8000];
+        if let Ok(r) = self.call(feature::EXTENDED_REPORT_RATE, 2, &[]) {
+            return EXTENDED.get(r[0] as usize).copied();
+        }
         let ms = self.call(feature::REPORT_RATE, 1, &[]).ok()?[0];
         (ms > 0).then(|| 1000 / u16::from(ms))
     }
 
     fn read_dpi_steps(&mut self) -> Result<Vec<u16>> {
+        let extended = self.has_extended_dpi();
         let mut raw = Vec::new();
         for page in 0..16 {
-            raw.extend_from_slice(&self.call(feature::ADJUSTABLE_DPI, 1, &[0, 0, page])?[1..15]);
+            if extended {
+                // Values can be split across two pages.
+                let reply = self.call(feature::EXTENDED_DPI, 2, &[0, 0, page])?;
+                raw.extend_from_slice(&reply[3..]);
+            } else {
+                let reply = self.call(feature::ADJUSTABLE_DPI, 1, &[0, 0, page])?;
+                raw.extend_from_slice(&reply[1..15]);
+            }
             if raw.ends_with(&[0, 0]) {
                 break;
             }
@@ -753,6 +796,44 @@ mod tests {
         let calls = calls.lock().unwrap();
         let (_, function, params) = calls.last().unwrap();
         assert_eq!((*function, &params[..3]), (3, &[0, 2, 0x58][..]));
+    }
+
+    #[test]
+    fn reads_and_sets_a_newer_mouse() {
+        const DPI: u16 = feature::EXTENDED_DPI;
+        let mut fake = fake_mouse();
+        fake.features.extend([DPI, feature::EXTENDED_REPORT_RATE]);
+        // 100 to 32000 in steps of 50, with the last value split across pages.
+        let first = vec![
+            0, 0, 0, 0, 100, 0xE0, 50, 3, 0x20, 0xE0, 100, 0x0F, 0xA0, 0xE0, 200, 0x7D,
+        ];
+        fake.replies.extend([
+            (DPI, 1, vec![], vec![0, 0, 3]),
+            (DPI, 2, vec![0, 0, 0], first),
+            (DPI, 2, vec![0, 0, 1], vec![0, 0, 1, 0]),
+            (
+                DPI,
+                5,
+                vec![],
+                vec![0, 6, 0x40, 3, 0x20, 6, 0x40, 3, 0x20, 2],
+            ),
+            (DPI, 6, vec![], vec![]),
+            (feature::EXTENDED_REPORT_RATE, 2, vec![], vec![5]),
+        ]);
+        let (mut mouse, calls) = fake.open();
+        assert!(mouse.supports(Setting::Dpi));
+        assert_eq!(mouse.dpi_steps.first(), Some(&100));
+        assert_eq!(mouse.dpi_steps.last(), Some(&32000));
+        assert_eq!(mouse.get(Setting::Dpi).unwrap(), 1600);
+        assert_eq!(mouse.report_rate(), Some(4000));
+        assert_eq!(mouse.set(Setting::Dpi, 870).unwrap(), 900);
+        let calls = calls.lock().unwrap();
+        let (_, function, params) = calls.last().unwrap();
+        // Both directions, and the lift-off distance it already had.
+        assert_eq!(
+            (*function, &params[..6]),
+            (6, &[0, 3, 0x84, 3, 0x84, 2][..])
+        );
     }
 
     #[test]
