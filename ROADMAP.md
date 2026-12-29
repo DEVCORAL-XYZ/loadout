@@ -17,6 +17,8 @@ isn't here and should be, open an issue.
 
 ## Not planned
 
+- **A Flatpak.** Its sandbox hides which programs are running, so Loadout couldn't
+  tell when a game starts. The AppImage runs on most distros instead.
 - **Firmware updates.** A bad one can kill a device.
 - **Changing the polling rate.** It needs a mode that breaks the function keys on
   some G915 keyboards.
