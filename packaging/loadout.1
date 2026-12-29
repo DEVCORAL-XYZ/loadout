@@ -1,0 +1,51 @@
+.TH LOADOUT 1 "" "Loadout" "User Commands"
+.SH NAME
+loadout \- automatic per-game profiles for Logitech G gear
+.SH SYNOPSIS
+.B loadout
+.RB [ \-\-hidden ]
+.br
+.B loadout profiles
+.br
+.B loadout use
+.I PROFILE
+.br
+.B loadout devices
+.SH DESCRIPTION
+Loadout changes the lighting, mouse speed and headset settings of Logitech G
+devices when a game starts, and puts everything back when it closes.
+.PP
+Without any arguments it opens the window, or brings it up if Loadout is already
+running.
+.SH OPTIONS
+.TP
+.B \-\-hidden
+Start in the system tray without opening the window.
+.TP
+.B profiles
+List the profiles, with a * by the one in use.
+Loadout has to be running.
+.TP
+.BI use " PROFILE"
+Switch to a profile.
+Capital letters don't matter.
+A running game still decides the profile for as long as it's open.
+Loadout has to be running.
+.TP
+.B devices
+List connected devices with their battery, speed and firmware.
+.TP
+.B \-\-version
+Print the version.
+.SH FILES
+.TP
+.I ~/.config/loadout/config.json
+Your profiles and settings.
+.TP
+.I ~/.local/state/loadout/originals.json
+How your devices were set before Loadout changed them, so they can be put back
+even after a crash.
+.SH BUGS
+Please report them at https://github.com/DEVCORAL-XYZ/loadout/issues
+.SH SEE ALSO
+.BR solaar (1)
