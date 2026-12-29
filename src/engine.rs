@@ -230,13 +230,18 @@ impl Slot {
             return Ok(());
         };
         if let Some(want) = want.filter(|w| w.len() == info.bands_hz.len()) {
+            // A shared profile can hold anything, and too much is painfully loud.
+            let want: Vec<i8> = want
+                .iter()
+                .map(|&level| level.max(info.min).min(info.max))
+                .collect();
             let change = self
                 .changed_equalizer
                 .get_or_insert_with(|| Override::new(levels.clone()));
-            if change.sent.as_deref() != Some(want) {
-                self.dev.set_equalizer(want)?;
-                change.sent = Some(want.to_vec());
-                *levels = want.to_vec();
+            if change.sent.as_ref() != Some(&want) {
+                self.dev.set_equalizer(&want)?;
+                levels.clone_from(&want);
+                change.sent = Some(want);
             }
         } else if let Some(change) = &self.changed_equalizer {
             self.dev.set_equalizer(&change.original)?;
@@ -683,10 +688,10 @@ mod tests {
         let (dev, _) = full_headset().open();
         let mut slot = Slot::new(dev, Original::default());
         let mut target = wants(&[(Setting::Sidetone, 80), (Setting::AutoOff, 30)]);
-        target.equalizer = Some(vec![3, 2, 0, -1, -2]);
+        target.equalizer = Some(vec![127, 2, 0, -1, -128]);
         slot.apply(&target).unwrap();
         assert_eq!(slot.dev.get(Setting::Sidetone).unwrap(), 80);
-        assert_eq!(slot.dev.equalizer(5).unwrap(), [3, 2, 0, -1, -2]);
+        assert_eq!(slot.dev.equalizer(5).unwrap(), [12, 2, 0, -1, -12]);
         slot.restore();
         assert_eq!(slot.dev.get(Setting::Sidetone).unwrap(), 20);
         assert_eq!(slot.dev.get(Setting::AutoOff).unwrap(), 10);
