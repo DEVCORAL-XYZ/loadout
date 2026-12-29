@@ -95,6 +95,7 @@ fn run(hidden: bool) -> Result<()> {
     let listener = remote::listen()?;
 
     let (config, warning) = Config::load()?;
+    let size = config.window;
     let app = App::new()?;
     slint::set_xdg_app_id("loadout")?; // finds our name and icon in loadout.desktop
     let state = ui::State::attach(&app, config.clone());
@@ -106,11 +107,16 @@ fn run(hidden: bool) -> Result<()> {
     if let Some(tray) = &tray {
         state.connect_tray(tray.clone());
     }
+    if let Some((width, height)) = size {
+        app.window()
+            .set_size(slint::LogicalSize::new(width, height));
+    }
     app.set_on_screen(false);
     let weak = app.as_weak();
     app.window().on_close_requested(move || {
         if let Some(app) = weak.upgrade() {
             app.set_on_screen(false); // so nothing keeps animating
+            state.remember_size(&app);
         }
         // Without a tray there'd be nothing left to click, so closing quits instead.
         if !tray.as_ref().is_some_and(tray::is_visible) {

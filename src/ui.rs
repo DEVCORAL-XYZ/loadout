@@ -220,6 +220,26 @@ impl State {
         }
     }
 
+    /// Call before the window closes, so it opens at the same size next time.
+    pub fn remember_size(&self, app: &App) {
+        let window = app.window();
+        if !window.is_maximized() && !window.is_fullscreen() {
+            let size = window.size().to_logical(window.scale_factor());
+            let size = Some((size.width, size.height));
+            if self
+                .config
+                .replace_with(|c| Config {
+                    window: size,
+                    ..c.clone()
+                })
+                .window
+                != size
+            {
+                self.send_config();
+            }
+        }
+    }
+
     fn send_config(&self) {
         self.update_tray();
         if let Some(engine) = self.engine.get() {
