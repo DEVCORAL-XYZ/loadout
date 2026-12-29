@@ -82,6 +82,8 @@ loadout use Xonotic
 loadout next         # goes round them one at a time
 ```
 
+In bash, zsh and fish, Tab fills in the names for you.
+
 ## Good to know
 
 - **Order matters.** If two games are open, the profile higher up the list wins.
