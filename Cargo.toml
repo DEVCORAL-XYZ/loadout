@@ -2,6 +2,7 @@
 name = "loadout"
 version = "0.1.0"
 edition = "2024"
+rust-version = "1.96"
 license = "GPL-3.0-or-later"
 description = "Automatic per-game profiles for Logitech G gear on Linux"
 authors = ["DevCoral <185698885+DEVCORAL-XYZ@users.noreply.github.com>"]
