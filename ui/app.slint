@@ -197,7 +197,7 @@ export component App inherits Window {
     preferred-width: 1240px;
     preferred-height: 800px;
     min-width: 1040px;
-    min-height: 720px;
+    min-height: 600px; // fits a 1080p laptop at 150% scaling
     background: #0a0b0f;
     default-font-size: 13px;
     default-font-family: Theme.font;
@@ -489,9 +489,11 @@ export component App inherits Window {
 
             Rectangle {
                 vertical-stretch: 1;
-                min-height: 250px;
+                min-height: 130px;
 
                 HorizontalLayout {
+                    // Everything on the desk shrinks to fit a short window.
+                    transform-scale: min(1, parent.height / 220px);
                     x: 0;
                     width: parent.width;
                     height: parent.height;
