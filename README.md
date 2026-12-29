@@ -124,14 +124,18 @@ Loadout wouldn't exist without other people's work:
   [one bug report](https://github.com/Sapd/HeadsetControl/issues/526) explained why
   I couldn't hear my own mic on the PRO X.
 - [Slint](https://github.com/slint-ui/slint) draws the whole interface.
+- [g810-led](https://github.com/MatMoul/g810-led) had the right way to send the wave
+  effect to a keyboard.
 - [ksni](https://github.com/iovxw/ksni) does the system tray icon.
+- [zbus](https://github.com/z-galaxy/zbus) shows the low battery notices.
 - [PipeWire](https://gitlab.freedesktop.org/pipewire/pipewire) handles the headset
   mic.
 - [serde](https://github.com/serde-rs/serde),
   [serde_json](https://github.com/serde-rs/json),
   [anyhow](https://github.com/dtolnay/anyhow) and
   [libc](https://github.com/rust-lang/libc) do the boring but important bits.
-- [Inter](https://github.com/rsms/inter) is the font in the logo and banners.
+- [Inter](https://github.com/rsms/inter) is the font in the app, the logo and the
+  banners.
 
 Loadout is a personal project. It isn't made or endorsed by Logitech.
 
