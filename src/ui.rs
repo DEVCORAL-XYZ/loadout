@@ -316,7 +316,12 @@ impl State {
         match Profile::from_text(text) {
             Ok(profile) => {
                 let end = self.config.borrow().profiles.len();
+                let games = profile.games.clone();
                 self.insert_profile(app, end, profile);
+                for game in &games {
+                    self.take_from_others(app, game);
+                }
+                self.send_config();
                 app.set_importing(false);
             }
             Err(e) => app.set_import_error(format!("Sorry, {e}.").into()),

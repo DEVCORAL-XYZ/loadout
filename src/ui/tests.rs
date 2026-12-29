@@ -284,6 +284,16 @@ fn games_can_be_added_and_removed() {
 }
 
 #[test]
+fn imported_games_leave_their_old_profile() {
+    let window = Window::open();
+    window.app.invoke_add_game("quake".into());
+    let text = window.profile().to_text();
+    window.app.invoke_import_profile(text.into());
+    let games = |i: usize| window.state.config.borrow().profiles[i].games.len();
+    assert_eq!([games(1), games(2)], [0, 1]);
+}
+
+#[test]
 fn commands_switch_profiles() {
     let window = Window::open();
     let ask = |request| window.state.handle_request(&window.app, request);
