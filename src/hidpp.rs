@@ -632,9 +632,15 @@ impl Device {
         Ok(parse_dpi_steps(&raw))
     }
 
+    /// The G903 lists both kinds of lighting. libratbag uses the older one there.
+    fn has_rgb_effects(&self) -> bool {
+        self.features.contains_key(&feature::RGB_EFFECTS)
+            && !self.features.contains_key(&feature::COLOR_LED)
+    }
+
     fn read_zones(&mut self) -> Result<Vec<Zone>> {
         // 0x8071 answers everything through function 0 and shifts zone info by a byte.
-        let rgb = self.features.contains_key(&feature::RGB_EFFECTS);
+        let rgb = self.has_rgb_effects();
         let (id, zone_fn, effect_fn, shift) = if rgb {
             (feature::RGB_EFFECTS, 0, 0, 1)
         } else {
@@ -678,7 +684,7 @@ impl Device {
 
     /// Apply one effect to every zone, until the device loses power.
     pub fn set_lighting(&mut self, effect: Effect, color: [u8; 3]) -> Result<()> {
-        let rgb = self.features.contains_key(&feature::RGB_EFFECTS);
+        let rgb = self.has_rgb_effects();
         if rgb {
             // Set (1) full software control (3), leaving idle dimming to the device (5).
             self.call(feature::RGB_EFFECTS, 5, &[1, 3, 5])?;
@@ -721,7 +727,7 @@ impl Device {
 
     /// Hand lighting back to the device, or to what `others_lighting` found.
     pub fn release_lighting(&mut self, others: &[Vec<u8>]) -> Result<()> {
-        if !self.features.contains_key(&feature::RGB_EFFECTS) {
+        if !self.has_rgb_effects() {
             let in_control = !others.is_empty();
             self.call(feature::COLOR_LED, 8, &[in_control.into()])?;
             for light in others {
@@ -985,6 +991,18 @@ mod tests {
         let (_, _, params) = calls.last().unwrap();
         // Light 0, its effect in slot 0, which is a solid color.
         assert_eq!(params[..5], [0, 0, 1, 2, 3]);
+    }
+
+    #[test]
+    fn the_older_lighting_wins_when_there_are_two() {
+        let mut fake = full_mouse();
+        fake.features.push(feature::RGB_EFFECTS);
+        let (mut mouse, remote) = fake.open();
+        mouse.set_lighting(Effect::Static, [1, 2, 3]).unwrap();
+        mouse.release_lighting(&[]).unwrap();
+        assert_eq!(remote.count(feature::COLOR_LED, 3), 1);
+        let calls = remote.calls.lock().unwrap();
+        assert!(calls.iter().all(|(id, ..)| *id != feature::RGB_EFFECTS));
     }
 
     #[test]
