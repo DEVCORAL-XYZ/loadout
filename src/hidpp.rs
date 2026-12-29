@@ -384,8 +384,17 @@ impl Device {
 
     pub fn battery(&mut self) -> Option<Battery> {
         if let Ok(r) = self.call(feature::UNIFIED_BATTERY, 1, &[]) {
+            // Some devices leave the percentage at 0 and only give a rough level.
+            // These are Solaar's numbers for them.
+            let percent = match (r[0], r[1]) {
+                (0, 8) => 90,
+                (0, 4) => 50,
+                (0, 2) => 20,
+                (0, 1) => 5,
+                (percent, _) => percent,
+            };
             return Some(Battery {
-                percent: r[0],
+                percent,
                 charging: matches!(r[2], 1..=3),
             });
         }
@@ -898,6 +907,21 @@ mod tests {
         assert!(!is_dead(&file));
         drop(theirs);
         assert!(is_dead(&file));
+    }
+
+    #[test]
+    fn rough_battery_levels_become_percentages() {
+        let percent = |reply: [u8; 3]| {
+            let mut fake = fake_mouse();
+            fake.features.push(feature::UNIFIED_BATTERY);
+            let id = feature::UNIFIED_BATTERY;
+            fake.replies.push((id, 1, vec![], reply.to_vec()));
+            fake.open().0.battery().unwrap().percent
+        };
+        assert_eq!(percent([82, 4, 0]), 82);
+        assert_eq!(percent([0, 4, 0]), 50);
+        assert_eq!(percent([0, 1, 0]), 5);
+        assert_eq!(percent([0, 0, 0]), 0);
     }
 
     #[test]
