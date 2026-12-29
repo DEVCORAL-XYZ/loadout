@@ -1,7 +1,8 @@
 //! Tells you when a battery is running low.
 
 use crate::hidpp::Battery;
-use std::collections::{HashMap, HashSet};
+use crate::notification;
+use std::collections::HashSet;
 
 /// Percent. Also when the window starts showing the level in red.
 pub const LOW: u8 = 15;
@@ -26,43 +27,11 @@ impl Watch {
     }
 }
 
-/// Shows a desktop notification without waiting for it.
+/// Says so with a desktop notification.
 pub fn notify(device: &str, battery: Battery) {
     let title = format!("{device} battery is low");
     let text = format!("{}% left. Time to plug it in.", battery.percent);
-    std::thread::spawn(move || {
-        if let Err(e) = zbus::block_on(send(&title, &text)) {
-            eprintln!("Could not show a notification: {e}");
-        }
-    });
-}
-
-async fn send(title: &str, text: &str) -> zbus::Result<()> {
-    const SERVER: &str = "org.freedesktop.Notifications";
-    let actions: [&str; 0] = [];
-    let hints = HashMap::from([("desktop-entry", zbus::Variant::from("loadout"))]);
-    let default_timeout = -1;
-    let message = (
-        "Loadout",
-        0u32,
-        "battery-low",
-        title,
-        text,
-        &actions[..],
-        hints,
-        default_timeout,
-    );
-    let connection = zbus::Connection::session().await?;
-    connection
-        .call_method(
-            Some(SERVER),
-            "/org/freedesktop/Notifications",
-            Some(SERVER),
-            "Notify",
-            &message,
-        )
-        .await?;
-    Ok(())
+    std::thread::spawn(move || notification::show(&title, &text, "battery-low"));
 }
 
 #[cfg(test)]
@@ -89,12 +58,5 @@ mod tests {
                 charging: false
             }
         ));
-    }
-
-    /// Needs a desktop, so run it by hand: `cargo test -- --ignored`.
-    #[test]
-    #[ignore = "shows a real notification"]
-    fn shows_a_notification() {
-        zbus::block_on(send("Test battery is low", "12% left.")).unwrap();
     }
 }

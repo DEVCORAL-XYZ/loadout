@@ -8,6 +8,7 @@ mod engine;
 mod games;
 mod hidpp;
 mod mic;
+mod notification;
 mod originals;
 mod remote;
 mod tray;
@@ -32,8 +33,8 @@ Usage: loadout [OPTION]
 
 fn main() -> Result<()> {
     match std::env::args().nth(1).as_deref() {
-        None => run(false),
-        Some("--hidden") => run(true),
+        None => run_or_explain(false),
+        Some("--hidden") => run_or_explain(true),
         Some("devices") => {
             list_devices();
             Ok(())
@@ -64,6 +65,21 @@ fn ask(request: &str) -> Result<()> {
         }
         Err(problem) => bail!(problem),
     }
+}
+
+/// Opened from a menu, nobody would see an error in the terminal.
+fn run_or_explain(hidden: bool) -> Result<()> {
+    let default_report = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |panic| {
+        default_report(panic);
+        // Whatever is left would only look like it works.
+        let _ = slint::quit_event_loop();
+        let text = "Sorry, that's a bug. Open it again to carry on.";
+        notification::show("Loadout had to stop", text, "dialog-error");
+    }));
+    run(hidden).inspect_err(|e| {
+        notification::show("Loadout can't start", &format!("{e:#}"), "dialog-error");
+    })
 }
 
 fn run(hidden: bool) -> Result<()> {
@@ -100,13 +116,14 @@ fn run(hidden: bool) -> Result<()> {
     if !hidden {
         app.show()?;
     }
-    // Fails if the desktop goes away first, for example when logging out.
-    let result = slint::run_event_loop_until_quit();
+    if let Err(e) = slint::run_event_loop_until_quit() {
+        eprintln!("The desktop went away: {e}"); // for example when logging out
+    }
 
     let _ = engine.send(Msg::Quit);
     let _ = engine_thread.join(); // puts devices back how it found them
     remote::stop_listening();
-    Ok(result?)
+    Ok(())
 }
 
 /// Logging out or Ctrl+C should put the devices back too, just like Quit.
