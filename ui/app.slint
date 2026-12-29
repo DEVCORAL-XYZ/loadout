@@ -74,6 +74,8 @@ component GearTab inherits Clickable {
     border-color: selected ? accent : Theme.text-dim;
     animate background { duration: 140ms; }
     label: name;
+    accessible-checkable: true;
+    accessible-checked: selected;
 
     HorizontalLayout {
         padding-left: 14px;
@@ -122,6 +124,9 @@ component ProfileCard inherits Clickable {
     border-color: Theme.text-dim;
     animate background { duration: 140ms; }
     label: data.name;
+    accessible-checkable: true;
+    accessible-checked: selected;
+    accessible-description: live ? "Active now" : games;
 
     if drop-above || drop-below: Rectangle {
         y: drop-above ? -3px : parent.height + 1px;

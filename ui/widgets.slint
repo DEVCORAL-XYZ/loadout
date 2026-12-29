@@ -188,6 +188,8 @@ export component Segments inherits Rectangle {
         width: root.cell;
         height: 30px;
         label: option;
+        accessible-checkable: true;
+        accessible-checked: i == root.current;
         clicked => { root.picked(i); }
 
         Text {
@@ -265,6 +267,8 @@ export component HueBar inherits VerticalLayout {
             border-width: root.color == s.color || self.has-focus ? 3px : 0px;
             border-color: s.color == #ffffff ? #6b7285 : #ffffff;
             label: s.name;
+            accessible-checkable: true;
+            accessible-checked: root.color == s.color;
             clicked => { root.picked(s.color); }
         }
     }

@@ -373,3 +373,18 @@ fn silly_shared_profiles_do_no_harm() {
     let own = window.profile().devices[HEADSET].clone();
     assert_eq!(own.equalizer, Some(vec![0; 10]));
 }
+
+#[test]
+fn screen_readers_hear_what_is_picked() {
+    let window = Window::open();
+    let picked = |label: &str| window.find(label).unwrap().accessible_checked();
+    assert_eq!(picked("Desktop"), Some(false));
+    assert_eq!(picked("All gear"), Some(true));
+    window.press("Breathe");
+    assert_eq!(picked("Breathe"), Some(true));
+    assert_eq!(picked("Solid"), Some(false));
+    window.press("Green");
+    assert_eq!(picked("Green"), Some(true));
+    let desktop = window.find("Desktop").unwrap();
+    assert_eq!(desktop.accessible_description().unwrap(), "Active now");
+}
