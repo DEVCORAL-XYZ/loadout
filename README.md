@@ -59,6 +59,18 @@ Then open Loadout from your app menu. To have it start with your desktop, turn o
 "Start when I log in" in Settings. To take it out again, run
 `sudo packaging/install.sh --remove`.
 
+## Keyboard shortcuts
+
+| Keys | |
+| --- | --- |
+| Ctrl+N | New profile |
+| Ctrl+D | Duplicate the one you're on |
+| Ctrl+Z | Bring back the one you just deleted |
+| Ctrl+, | Settings |
+| Alt+Up, Alt+Down | Move the profile you've tabbed to |
+
+Tab and the arrow keys reach everything else.
+
 ## Switching from a hotkey
 
 You can change profile without opening the window, which is handy for a keyboard
