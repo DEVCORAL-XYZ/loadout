@@ -322,6 +322,7 @@ pub fn start(
         processes: Vec::new(),
         next_tick: Instant::now(),
         next_battery: Instant::now() + BATTERY_EVERY,
+        time_asleep: time_asleep(),
         battery_watch: battery::Watch::default(),
         originals: originals::load(),
     };
@@ -345,8 +346,25 @@ struct Engine {
     processes: Vec<Process>,
     next_tick: Instant,
     next_battery: Instant,
+    time_asleep: Duration,
     battery_watch: battery::Watch,
     originals: Originals,
+}
+
+/// How long the computer has been asleep since it was turned on.
+fn time_asleep() -> Duration {
+    let read = |clock| {
+        let mut time = libc::timespec {
+            tv_sec: 0,
+            tv_nsec: 0,
+        };
+        // SAFETY: time is valid for writing, and both clocks always exist on Linux.
+        unsafe { libc::clock_gettime(clock, &raw mut time) };
+        Duration::new(time.tv_sec as u64, time.tv_nsec as u32)
+    };
+    // Only one of them keeps going during sleep.
+    let awake = read(libc::CLOCK_MONOTONIC);
+    read(libc::CLOCK_BOOTTIME).saturating_sub(awake)
 }
 
 impl Engine {
@@ -451,6 +469,14 @@ impl Engine {
     }
 
     fn refresh_devices(&mut self) {
+        let time_asleep = time_asleep();
+        if time_asleep > self.time_asleep + Duration::from_secs(1) {
+            self.time_asleep = time_asleep;
+            // USB devices lose power too, so treat them all as new arrivals.
+            for slot in &mut self.slots {
+                slot.online = false;
+            }
+        }
         let battery_due = Instant::now() >= self.next_battery;
         if battery_due {
             self.next_battery = Instant::now() + BATTERY_EVERY;
@@ -606,6 +632,13 @@ mod tests {
         assert_eq!(remote.count(0x8070, 3), 2);
         slot.restore();
         assert_eq!(slot.dev.get(Setting::Dpi).unwrap(), 400);
+    }
+
+    #[test]
+    fn time_asleep_only_grows_during_sleep() {
+        let before = time_asleep();
+        std::thread::sleep(Duration::from_millis(20));
+        assert!(time_asleep().abs_diff(before) < Duration::from_millis(15));
     }
 
     #[test]
