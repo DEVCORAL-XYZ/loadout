@@ -704,7 +704,7 @@ fn connect_callbacks(app: &App, state: &Rc<State>) {
     });
     on!(on_set_start_on_login, |app, _state, on| {
         if let Err(e) = autostart::set(on) {
-            eprintln!("Could not change starting on login: {e:#}");
+            app.set_news(format!("Couldn't change starting when you log in: {e:#}").into());
         }
         app.set_start_on_login(autostart::is_on());
     });
