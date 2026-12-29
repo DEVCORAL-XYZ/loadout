@@ -21,6 +21,8 @@ pub enum Rule {
     Heroic(String),
     /// The name of a game in Lutris.
     Lutris(String),
+    /// Its ID, like "net.supertuxkart.SuperTuxKart".
+    Flatpak(String),
     Process(String),
 }
 
@@ -28,6 +30,7 @@ pub struct Process {
     steam: Option<u32>,
     heroic: Option<String>,
     lutris: Option<String>,
+    flatpak: Option<String>,
     names: Vec<String>,
     java: Option<String>,
 }
@@ -45,6 +48,7 @@ impl Game {
             Rule::Steam(id) => processes.iter().any(|p| p.steam == Some(*id)),
             Rule::Heroic(id) => processes.iter().any(|p| p.heroic.as_ref() == Some(id)),
             Rule::Lutris(name) => processes.iter().any(|p| p.lutris.as_ref() == Some(name)),
+            Rule::Flatpak(id) => processes.iter().any(|p| p.flatpak.as_ref() == Some(id)),
             Rule::Process(program) => {
                 let want = program_name(program);
                 !want.is_empty()
@@ -80,6 +84,7 @@ impl Process {
             .and_then(|id| id.parse().ok())
             .filter(|id| *id != 0);
         let heroic = variable("HEROIC_APP_NAME").map(str::to_string);
+        let flatpak = variable("FLATPAK_ID").map(str::to_string);
         // Lutris runs each game under a helper that carries the game's name.
         let lutris = cmdline
             .trim_end_matches('\0')
@@ -98,6 +103,7 @@ impl Process {
             steam,
             heroic,
             lutris,
+            flatpak,
             names,
             java,
         }
@@ -168,6 +174,8 @@ pub fn installed() -> Vec<Game> {
     for dir in [
         home.join(".local/share/applications"),
         "/usr/share/applications".into(),
+        home.join(".local/share/flatpak/exports/share/applications"),
+        "/var/lib/flatpak/exports/share/applications".into(),
     ] {
         games.extend(
             files(&dir, "desktop")
@@ -280,6 +288,19 @@ fn desktop_game(text: &str) -> Option<Game> {
             rule: Rule::Steam(id),
         });
     }
+    if let Some(id) = get("X-Flatpak") {
+        // These stay open around the game, which is found on its own.
+        let launcher = [
+            "com.valvesoftware.Steam",
+            "net.lutris.Lutris",
+            "com.heroicgameslauncher.hgl",
+        ]
+        .contains(&id);
+        return (!launcher).then(|| Game {
+            name,
+            rule: Rule::Flatpak(id.into()),
+        });
+    }
     let program = program_name(exec.split_whitespace().next()?.trim_matches('"'));
     // Launchers and wrappers would match far too much.
     if [
@@ -354,6 +375,23 @@ mod tests {
             })
         );
         assert_eq!(desktop_game(&entry.replace("Game;", "Office;")), None);
+    }
+
+    #[test]
+    fn flatpak_games_are_found_and_matched() {
+        let entry = |id: &str| {
+            format!(
+                "[Desktop Entry]\nName=Kart\nCategories=Game;\n\
+                 Exec=/usr/bin/flatpak run --command=kart {id}\nX-Flatpak={id}\n"
+            )
+        };
+        assert!(desktop_game(&entry("net.lutris.Lutris")).is_none());
+        let kart = desktop_game(&entry("net.example.Kart")).unwrap();
+        assert_eq!(kart.rule, Rule::Flatpak("net.example.Kart".into()));
+        let running = |env: &[u8]| kart.is_running(&[Process::new("kart\0", "kart", env)]);
+        assert!(running(b"A=1\0FLATPAK_ID=net.example.Kart\0"));
+        assert!(!running(b"FLATPAK_ID=net.example.Other\0"));
+        assert!(!running(b""));
     }
 
     #[test]
