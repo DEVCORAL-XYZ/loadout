@@ -78,7 +78,8 @@ export component Button inherits Clickable {
     in property <bool> small;
     in property <color> accent: #7c5cff;
     height: small ? 26px : 36px;
-    min-width: caption.preferred-width + (small ? 18px : 28px);
+    property <length> sides: small ? 18px : 28px;
+    min-width: min(small ? 210px : 320px, caption.preferred-width + sides);
     horizontal-stretch: 0;
     border-radius: 9px;
     background: primary ? (root.has-hover ? accent.brighter(0.15) : accent) : root.has-hover ? #2a2e39 : flat && !marked ? transparent : #1d2029;
@@ -89,6 +90,8 @@ export component Button inherits Clickable {
 
     caption := Text {
         x: flat ? 12px : (parent.width - self.width) / 2;
+        width: min(self.preferred-width, parent.width - sides);
+        overflow: elide;
         text: root.text;
         font-weight: 600;
         font-size: small ? 12px : 13px;
