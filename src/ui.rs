@@ -110,6 +110,8 @@ pub struct State {
     profiles: Rc<VecModel<UiProfile>>,
     /// `None` until the first look for installed games is done.
     library: RefCell<Option<Vec<Game>>>,
+    /// The last deleted profile and its place in the list.
+    deleted: RefCell<Option<(usize, Profile)>>,
     /// What's typed in the game picker.
     search: RefCell<String>,
     engine: OnceCell<Sender<Msg>>,
@@ -124,6 +126,7 @@ impl State {
             profiles: Rc::new(config.profiles.iter().map(UiProfile::from).collect()),
             config: RefCell::new(config),
             library: RefCell::default(),
+            deleted: RefCell::default(),
             search: RefCell::default(),
             engine: OnceCell::new(),
             gear: RefCell::default(),
@@ -201,6 +204,14 @@ impl State {
         self.send_config();
     }
 
+    fn undo_delete(&self, app: &App) {
+        if let Some((index, profile)) = self.deleted.take() {
+            let end = self.config.borrow().profiles.len();
+            self.insert_profile(app, index.min(end), profile);
+        }
+        app.set_deleted("".into());
+    }
+
     fn delete_profile(&self, app: &App) {
         let selected = app.get_selected() as usize;
         if selected == 0 {
@@ -210,7 +221,10 @@ impl State {
         self.profiles.remove(selected);
         {
             let mut config = self.config.borrow_mut();
-            config.profiles.remove(selected);
+            let profile = config.profiles.remove(selected);
+            let name = Some(profile.name.as_str()).filter(|n| !n.trim().is_empty());
+            app.set_deleted(name.unwrap_or("a profile without a name").into());
+            self.deleted.replace(Some((selected, profile)));
             if config.manual == selected {
                 config.manual = 0;
             } else if config.manual > selected {
@@ -458,6 +472,7 @@ fn connect_callbacks(app: &App, state: &Rc<State>) {
     on!(on_add_profile, |app, state| state.add_profile(app));
     on!(on_duplicate_profile, |app, state| state
         .duplicate_profile(app));
+    on!(on_undo_delete, |app, state| state.undo_delete(app));
     on!(on_delete_profile, |app, state| state.delete_profile(app));
     on!(on_use_now, |app, state| state.use_now(app));
     on!(on_set_auto, |_app, state, on| state.set_auto(on));

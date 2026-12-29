@@ -199,6 +199,8 @@ export component App inherits Window {
     in property <int> active: 0;
     in property <string> playing;
     in property <string> notice;
+    // The profile that was just deleted.
+    in-out property <string> deleted;
     // There's gear here that we aren't allowed to use yet.
     in property <bool> locked;
     in property <bool> asking;
@@ -238,6 +240,7 @@ export component App inherits Window {
     callback add-profile();
     callback duplicate-profile();
     callback delete-profile();
+    callback undo-delete();
     callback rename(string);
     callback set-color(color);
     callback set-effect(int);
@@ -707,11 +710,31 @@ export component App inherits Window {
                 }
             }
 
-            Text {
-                text: root.notice != "" ? root.notice
-                    : root.playing != "" ? "Playing " + root.playing : "No game running";
-                color: root.notice != "" ? #ffb86b : Theme.text-dim;
-                font-size: 12px;
+            HorizontalLayout {
+                height: 26px;
+                spacing: 12px;
+                alignment: start;
+
+                Text {
+                    text: root.deleted != "" ? "Deleted " + root.deleted
+                        : root.notice != "" ? root.notice
+                        : root.playing != "" ? "Playing " + root.playing : "No game running";
+                    color: root.notice != "" && root.deleted == "" ? #ffb86b : Theme.text-dim;
+                    font-size: 12px;
+                    vertical-alignment: center;
+                }
+
+                if root.deleted != "": Button {
+                    text: "Undo";
+                    small: true;
+                    clicked => { root.undo-delete(); }
+                }
+            }
+
+            Timer {
+                interval: 10s;
+                running: root.deleted != "";
+                triggered => { root.deleted = ""; }
             }
         }
     }
