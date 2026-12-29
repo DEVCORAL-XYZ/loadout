@@ -176,9 +176,28 @@ impl State {
             games: vec![],
             devices: BTreeMap::new(),
         };
-        self.profiles.push((&profile).into());
-        self.config.borrow_mut().profiles.push(profile);
-        app.set_selected(count as i32);
+        self.insert_profile(app, count, profile);
+    }
+
+    fn duplicate_profile(&self, app: &App) {
+        let selected = app.get_selected() as usize;
+        let mut copy = self.config.borrow().profiles[selected].clone();
+        copy.name.push_str(" copy");
+        copy.games.clear(); // a game can only start one of them
+        self.insert_profile(app, selected + 1, copy);
+    }
+
+    /// Adds a profile at this place in the list and picks it.
+    fn insert_profile(&self, app: &App, index: usize, profile: Profile) {
+        self.profiles.insert(index, (&profile).into());
+        {
+            let mut config = self.config.borrow_mut();
+            config.profiles.insert(index, profile);
+            if config.manual >= index {
+                config.manual += 1;
+            }
+        }
+        app.set_selected(index as i32);
         self.send_config();
     }
 
@@ -437,6 +456,8 @@ fn connect_callbacks(app: &App, state: &Rc<State>) {
     on!(on_view_changed, |app, state| state.sync(app));
 
     on!(on_add_profile, |app, state| state.add_profile(app));
+    on!(on_duplicate_profile, |app, state| state
+        .duplicate_profile(app));
     on!(on_delete_profile, |app, state| state.delete_profile(app));
     on!(on_use_now, |app, state| state.use_now(app));
     on!(on_set_auto, |_app, state, on| state.set_auto(on));

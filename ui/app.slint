@@ -236,6 +236,7 @@ export component App inherits Window {
     callback set-preset(int);
     callback reset-equalizer();
     callback add-profile();
+    callback duplicate-profile();
     callback delete-profile();
     callback rename(string);
     callback set-color(color);
@@ -386,6 +387,11 @@ export component App inherits Window {
                     accent: root.base;
                     clicked => { root.use-now(); }
                 }
+                Button {
+                    text: "Duplicate";
+                    clicked => { root.duplicate-profile(); }
+                }
+
                 if root.selected != 0: Button {
                     text: "Delete";
                     clicked => { root.delete-profile(); }
