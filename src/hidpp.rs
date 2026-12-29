@@ -202,6 +202,10 @@ impl Device {
             .custom_flags(libc::O_NONBLOCK)
             .open(path)
             .with_context(|| format!("cannot open {}", path.display()))?;
+        Self::from_file(path, file)
+    }
+
+    fn from_file(path: &Path, file: File) -> Result<Self> {
         let mut dev = Device {
             path: path.into(),
             name: String::new(),
@@ -651,6 +655,113 @@ fn voltage_to_percent(mv: u16) -> u8 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::os::fd::OwnedFd;
+    use std::os::unix::net::UnixDatagram;
+    use std::sync::{Arc, Mutex};
+
+    /// Feature, function and parameters.
+    type Calls = Arc<Mutex<Vec<(u16, u8, Vec<u8>)>>>;
+
+    /// A pretend device: answers requests from a table of feature, function,
+    /// parameters and reply. Anything else is refused, like real devices do.
+    struct FakeDevice {
+        features: Vec<u16>,
+        replies: Vec<(u16, u8, Vec<u8>, Vec<u8>)>,
+    }
+
+    impl FakeDevice {
+        /// Returns the opened device and a list of the calls it receives.
+        fn open(self) -> (Device, Calls) {
+            // Datagrams keep reports apart, as hidraw does.
+            let (ours, theirs) = UnixDatagram::pair().unwrap();
+            ours.set_nonblocking(true).unwrap();
+            let calls = Calls::default();
+            let log = calls.clone();
+            std::thread::spawn(move || {
+                let mut msg = [0; 64];
+                while let Ok(LONG_LEN) = theirs.recv(&mut msg) {
+                    let reply = self.answer(&msg[..LONG_LEN], &log);
+                    if theirs.send(&reply).is_err() {
+                        return;
+                    }
+                }
+            });
+            let file = File::from(OwnedFd::from(ours));
+            (Device::from_file(Path::new("/fake"), file).unwrap(), calls)
+        }
+
+        fn answer(&self, msg: &[u8], log: &Calls) -> [u8; LONG_LEN] {
+            let (index, function, params) = (msg[2], msg[3] >> 4, &msg[4..]);
+            let mut reply = [0; LONG_LEN];
+            reply[..4].copy_from_slice(&msg[..4]);
+            if index == 0 {
+                let wanted = u16::from_be_bytes([params[0], params[1]]);
+                let found = self.features.iter().position(|f| *f == wanted);
+                reply[4] = found.map_or(0, |i| i as u8 + 1);
+                return reply;
+            }
+            let feature = self.features[index as usize - 1];
+            log.lock()
+                .unwrap()
+                .push((feature, function, params.to_vec()));
+            let answer = self.replies.iter().find(|(f, n, starts_with, _)| {
+                *f == feature && *n == function && params.starts_with(starts_with)
+            });
+            if let Some((_, _, _, data)) = answer {
+                reply[4..4 + data.len()].copy_from_slice(data);
+            } else {
+                reply[..6].copy_from_slice(&[LONG, 0xFF, 0xFF, index, msg[3], 2]);
+            }
+            reply
+        }
+    }
+
+    fn fake_mouse() -> FakeDevice {
+        let mut name = b"FAKE MOUSE".to_vec();
+        name.resize(16, 0);
+        FakeDevice {
+            features: vec![feature::NAME],
+            replies: vec![
+                (feature::NAME, 0, vec![], vec![10]),
+                (feature::NAME, 1, vec![], name),
+                (feature::NAME, 2, vec![], vec![3]),
+            ],
+        }
+    }
+
+    #[test]
+    fn reads_and_sets_a_mouse() {
+        let mut fake = fake_mouse();
+        fake.features.push(feature::ADJUSTABLE_DPI);
+        fake.replies.extend([
+            (
+                feature::ADJUSTABLE_DPI,
+                1,
+                vec![],
+                vec![0, 0, 100, 0xE0, 50, 3, 0x20, 0, 0],
+            ),
+            (feature::ADJUSTABLE_DPI, 2, vec![], vec![0, 1, 0x90]),
+            (feature::ADJUSTABLE_DPI, 3, vec![], vec![]),
+        ]);
+        let (mut mouse, calls) = fake.open();
+        assert_eq!(
+            (mouse.name.as_str(), mouse.kind),
+            ("FAKE MOUSE", Kind::Mouse)
+        );
+        assert_eq!(mouse.get(Setting::Dpi).unwrap(), 400);
+        assert_eq!(mouse.set(Setting::Dpi, 610).unwrap(), 600);
+        let calls = calls.lock().unwrap();
+        let (_, function, params) = calls.last().unwrap();
+        assert_eq!((*function, &params[..3]), (3, &[0, 2, 0x58][..]));
+    }
+
+    #[test]
+    fn refused_requests_are_errors() {
+        let (mut mouse, _) = fake_mouse().open();
+        assert!(mouse.get(Setting::Dpi).is_err());
+        assert!(mouse.battery().is_none());
+        assert!(!mouse.supports(Setting::Sidetone));
+    }
 
     #[test]
     fn dpi_ranges_expand() {
