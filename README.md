@@ -52,10 +52,9 @@ won't work.
 If you try something, open an issue and tell me how it went. The output of
 `loadout devices` helps a lot.
 
-**Got a PRO X Wireless?** Check the firmware version in the headset's tab before
-you touch the equaliser. On 12.01.B0203, changing it has been
-[reported to send the headset into a restart loop](https://github.com/pwr-Solaar/Solaar/issues/3323).
-Mine is on 12.02.B0212 and it's fine.
+**Got a PRO X Wireless?** On firmware 12.01.B0203, changing the equaliser has been
+[reported to send the headset into a restart loop](https://github.com/pwr-Solaar/Solaar/issues/3323),
+so Loadout leaves it alone on that version. Mine is on 12.02.B0212 and it's fine.
 
 ## Installing
 

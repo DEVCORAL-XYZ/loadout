@@ -29,6 +29,10 @@ const SOFTWARE_ID: u8 = 0x0B;
 const HANDOVER: Duration = Duration::from_millis(if cfg!(test) { 0 } else { 100 });
 const TIMEOUT: Duration = Duration::from_millis(if cfg!(test) { 60 } else { 600 });
 
+/// A PRO X Wireless with this firmware got stuck restarting after its equaliser was
+/// changed: <https://github.com/pwr-Solaar/Solaar/issues/3323>.
+const BAD_EQUALIZER: &str = "12.01.B0203";
+
 /// HID++ feature IDs. Each feature has numbered functions, which are the second
 /// argument of `Device::call`.
 mod feature {
@@ -261,6 +265,9 @@ impl Device {
         dev.dpi_steps = dev.read_dpi_steps().unwrap_or_default();
         dev.zones = dev.read_zones().unwrap_or_default();
         dev.firmware = dev.read_firmware().ok().flatten();
+        if dev.kind == Kind::Headset && dev.firmware.as_deref() == Some(BAD_EQUALIZER) {
+            dev.features.remove(&feature::EQUALIZER);
+        }
         if let Ok(r) = dev.call(feature::BRIGHTNESS, 0, &[]) {
             dev.brightness_max = u16::from_be_bytes([r[0], r[1]]);
         }
@@ -835,7 +842,7 @@ fn voltage_to_percent(mv: u16) -> u8 {
 
 #[cfg(test)]
 mod tests {
-    use super::fake::{fake_mouse, full_mouse};
+    use super::fake::{fake_mouse, full_headset, full_mouse};
     use super::*;
 
     #[test]
@@ -972,6 +979,22 @@ mod tests {
             (voltage_to_percent(5000), voltage_to_percent(3000)),
             (100, 0)
         );
+    }
+
+    #[test]
+    fn a_risky_equalizer_is_left_alone() {
+        let equalizer_with = |build: [u8; 4]| {
+            let mut fake = full_headset();
+            let id = feature::FIRMWARE;
+            fake.features.push(id);
+            fake.replies.push((id, 0, vec![], vec![1]));
+            let [major, minor, hi, lo] = build;
+            let version = vec![0, 0, 0, 0, major, minor, hi, lo];
+            fake.replies.push((id, 1, vec![], version));
+            fake.open().0.equalizer_info().is_ok()
+        };
+        assert!(equalizer_with([0x12, 0x02, 0x02, 0x12]));
+        assert!(!equalizer_with([0x12, 0x01, 0x02, 0x03]));
     }
 
     #[test]

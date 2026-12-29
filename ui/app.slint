@@ -690,7 +690,7 @@ export component App inherits Window {
                             width: (panels.width - 32px) / 3 * 2 + 16px;
                             title: "Equaliser";
                             if root.eq-bands.length == 0: Text {
-                                text: root.view.online ? "This headset has no equaliser."
+                                text: root.view.online ? "Loadout can't change the equaliser on this headset."
                                     : "Turn the headset on to change its sound.";
                                 color: Theme.text-dim;
                             }
