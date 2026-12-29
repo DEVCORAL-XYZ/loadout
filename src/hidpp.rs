@@ -30,6 +30,8 @@ const TIMEOUT: Duration = Duration::from_millis(if cfg!(test) { 60 } else { 600 
 /// HID++ feature IDs. Each feature has numbered functions, which are the second
 /// argument of `Device::call`.
 mod feature {
+    /// Lists the others.
+    pub const FEATURE_SET: u16 = 0x0001;
     pub const FIRMWARE: u16 = 0x0003;
     pub const NAME: u16 = 0x0005;
     pub const BATTERY_STATUS: u16 = 0x1000;
@@ -566,6 +568,19 @@ impl Device {
         Ok(None)
     }
 
+    /// The ID of everything the device can do, whether or not we use it.
+    pub fn feature_list(&mut self) -> Result<Vec<u16>> {
+        let [hi, lo] = feature::FEATURE_SET.to_be_bytes();
+        let index = self.request(0, 0, &[hi, lo])?[0];
+        let count = self.request(index, 0, &[])?[0];
+        (1..=count)
+            .map(|i| {
+                let r = self.request(index, 1, &[i])?;
+                Ok(u16::from_be_bytes([r[0], r[1]]))
+            })
+            .collect()
+    }
+
     /// Polling rate in Hz.
     pub fn report_rate(&mut self) -> Option<u16> {
         const EXTENDED: [u16; 7] = [125, 250, 500, 1000, 2000, 4000, 8000];
@@ -834,6 +849,19 @@ mod tests {
         assert!(mouse.get(Setting::Dpi).is_err());
         assert!(mouse.battery().is_none());
         assert!(!mouse.supports(Setting::Sidetone));
+    }
+
+    #[test]
+    fn lists_every_feature() {
+        let mut fake = fake_mouse();
+        fake.features.push(feature::FEATURE_SET);
+        fake.replies.extend([
+            (feature::FEATURE_SET, 0, vec![], vec![2]),
+            (feature::FEATURE_SET, 1, vec![1], vec![0x22, 0x01]),
+            (feature::FEATURE_SET, 1, vec![2], vec![0x80, 0x70]),
+        ]);
+        let (mut mouse, _) = fake.open();
+        assert_eq!(mouse.feature_list().unwrap(), [0x2201, 0x8070]);
     }
 
     #[test]

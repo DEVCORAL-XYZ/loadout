@@ -181,6 +181,12 @@ fn print_device(mut device: Device) {
         println!("  polling   {hz} Hz");
     }
     for zone in &device.zones {
-        println!("  lighting  {}, {} effects", zone.name, zone.effects.len());
+        let effects: Vec<String> = zone.effects.iter().map(|e| format!("{:x}", e.1)).collect();
+        println!("  lighting  {}, effects {}", zone.name, effects.join(" "));
+    }
+    // For adding support for devices we don't have.
+    if let Ok(features) = device.feature_list() {
+        let ids: Vec<String> = features.iter().map(|id| format!("{id:04x}")).collect();
+        println!("  features  {}", ids.join(" "));
     }
 }
