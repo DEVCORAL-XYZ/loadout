@@ -6,7 +6,7 @@ pkgdesc='Automatic per-game profiles for Logitech G gear'
 arch=(x86_64 aarch64)
 url='https://github.com/DEVCORAL-XYZ/loadout'
 license=(GPL-3.0-or-later OFL-1.1)
-depends=(fontconfig gcc-libs glibc hicolor-icon-theme libglvnd libx11 libxcursor
+depends=(fontconfig libgcc glibc hicolor-icon-theme libglvnd libx11 libxcursor
     libxi libxkbcommon libxkbcommon-x11 wayland)
 makedepends=(cargo)
 optdepends=('pipewire: hear your own voice on headsets like the PRO X'
