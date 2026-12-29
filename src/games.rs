@@ -135,7 +135,9 @@ pub fn installed() -> Vec<Game> {
     }];
     for root in [
         ".local/share/Steam",
+        ".steam/root", // where Debian's package points to its own folder
         ".var/app/com.valvesoftware.Steam/.local/share/Steam",
+        "snap/steam/common/.local/share/Steam",
     ] {
         let root = home.join(root);
         let index =
