@@ -279,11 +279,12 @@ export component App inherits Window {
     // Seconds into the five second lighting animations. Stepped by a timer, because
     // animation-tick() would redraw the window at the screen's full speed.
     property <float> phase;
+    in property <bool> on-screen: true;
     property <bool> animated: moves(all-look) || moves(keyboard-look) || moves(mouse-look);
 
     Timer {
         interval: 50ms;
-        running: root.animated;
+        running: root.animated && root.on-screen;
         triggered => { root.phase = mod(root.phase + 0.05, 5); }
     }
 

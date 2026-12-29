@@ -57,8 +57,13 @@ thread_local! {
 
 pub fn show_window(window: &Weak<App>) {
     let _ = window.upgrade_in_event_loop(|app| {
-        let _ = app.show();
+        let _ = open(&app);
     });
+}
+
+pub fn open(app: &App) -> Result<(), slint::PlatformError> {
+    app.set_on_screen(true);
+    app.show()
 }
 
 /// A callback for the engine that shows its snapshots in the window.
@@ -342,7 +347,7 @@ impl State {
     fn handle_request(&self, app: &App, request: &str) -> remote::Answer {
         match request.split_once(' ').unwrap_or((request, "")) {
             ("show", _) => {
-                app.show().map_err(|e| e.to_string())?;
+                open(app).map_err(|e| e.to_string())?;
                 Ok("Loadout is open".into())
             }
             ("profiles", _) => {

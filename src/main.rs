@@ -106,7 +106,12 @@ fn run(hidden: bool) -> Result<()> {
     if let Some(tray) = &tray {
         state.connect_tray(tray.clone());
     }
+    app.set_on_screen(false);
+    let weak = app.as_weak();
     app.window().on_close_requested(move || {
+        if let Some(app) = weak.upgrade() {
+            app.set_on_screen(false); // so nothing keeps animating
+        }
         // Without a tray there'd be nothing left to click, so closing quits instead.
         if !tray.as_ref().is_some_and(tray::is_visible) {
             let _ = slint::quit_event_loop();
@@ -114,7 +119,7 @@ fn run(hidden: bool) -> Result<()> {
         slint::CloseRequestResponse::HideWindow
     });
     if !hidden {
-        app.show()?;
+        ui::open(&app)?;
     }
     if let Err(e) = slint::run_event_loop_until_quit() {
         eprintln!("The desktop went away: {e}"); // for example when logging out
