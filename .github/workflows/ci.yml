@@ -26,12 +26,14 @@ jobs:
           components: clippy, rustfmt
       - uses: Swatinem/rust-cache@v2
       - name: Install system packages
-        run: sudo apt-get update && sudo apt-get install -y desktop-file-utils libfontconfig-dev
+        run: sudo apt-get update && sudo apt-get install -y appstream desktop-file-utils libfontconfig-dev
       - name: Formatting
         run: cargo fmt --check
       - name: Lints
         run: cargo clippy --all-targets --locked -- -D warnings
       - name: Tests
         run: cargo test --locked
-      - name: Menu entry
-        run: desktop-file-validate packaging/loadout.desktop
+      - name: Menu entry and app listing
+        run: |
+          desktop-file-validate packaging/loadout.desktop
+          appstreamcli validate --no-net packaging/loadout.metainfo.xml

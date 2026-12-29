@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.devcoral_xyz.loadout</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <name>Loadout</name>
+  <summary>Automatic per-game profiles for Logitech G gear</summary>
+  <developer id="io.github.devcoral_xyz">
+    <name>DevCoral</name>
+  </developer>
+  <description>
+    <p>
+      Loadout changes your keyboard, mouse and headset settings when a game
+      starts, and puts everything back when you stop playing.
+    </p>
+    <ul>
+      <li>Lighting, mouse speed, sidetone and equaliser for each game</li>
+      <li>Finds games from Steam, Heroic, Lutris and your app menu</li>
+      <li>Different settings for each device if you want them</li>
+      <li>Battery levels, with a notice when one is running low</li>
+    </ul>
+    <p>Loadout is not made by or connected to Logitech.</p>
+  </description>
+  <launchable type="desktop-id">loadout.desktop</launchable>
+  <url type="homepage">https://github.com/DEVCORAL-XYZ/loadout</url>
+  <url type="bugtracker">https://github.com/DEVCORAL-XYZ/loadout/issues</url>
+  <url type="vcs-browser">https://github.com/DEVCORAL-XYZ/loadout</url>
+  <branding>
+    <color type="primary" scheme_preference="light">#b9a8ff</color>
+    <color type="primary" scheme_preference="dark">#2a1f5c</color>
+  </branding>
+  <screenshots>
+    <screenshot type="default">
+      <caption>Each profile has its own lighting and speed</caption>
+      <image>https://raw.githubusercontent.com/DEVCORAL-XYZ/loadout/main/media/screenshots/desktop.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Pick from the games you have installed</caption>
+      <image>https://raw.githubusercontent.com/DEVCORAL-XYZ/loadout/main/media/screenshots/add-game.png</image>
+    </screenshot>
+  </screenshots>
+  <provides>
+    <binary>loadout</binary>
+    <modalias>usb:v046Dp*</modalias>
+  </provides>
+  <content_rating type="oars-1.1" />
+</component>

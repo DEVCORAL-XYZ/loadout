@@ -5,3 +5,4 @@ Comment=Automatic per-game profiles for Logitech G gear
 Exec=loadout
 Icon=loadout
 Categories=Settings;HardwareSettings;
+Keywords=logitech;mouse;keyboard;headset;rgb;dpi;gaming;
