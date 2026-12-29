@@ -166,15 +166,21 @@ impl Slot {
         }
     }
 
-    /// Sends whatever differs from the target, and puts back what it no longer asks for.
+    /// Sends whatever differs from the target, and puts back what it no longer asks
+    /// for. One refused setting doesn't stop the others.
     fn apply(&mut self, target: &Target) -> anyhow::Result<()> {
+        let mut result = Ok(());
         for setting in Setting::ALL {
             if self.dev.supports(setting) {
-                self.apply_value(setting, target.values.get(&setting).copied())?;
+                let want = target.values.get(&setting).copied();
+                result = result.and(self.apply_value(setting, want));
+                if result.is_err() && !self.dev.answering {
+                    return result; // the rest would only time out too
+                }
             }
         }
-        self.apply_equalizer(target.equalizer.as_deref())?;
-        self.apply_lighting(target.lighting)
+        result = result.and(self.apply_equalizer(target.equalizer.as_deref()));
+        result.and(self.apply_lighting(target.lighting))
     }
 
     /// Puts everything back before quitting. Sleeping wireless devices often miss
@@ -432,7 +438,8 @@ impl Engine {
                 && let Err(e) = slot.apply(&target)
             {
                 notice = Some(format!("{}: {e:#}", short_name(&slot.dev.name)));
-                slot.online = false; // checked again, then re-applied, on the next tick
+                // If it went to sleep, it's checked and set up again on the next tick.
+                slot.online = slot.dev.answering;
             }
             if let Err(e) = slot.keep_mic_open(&target) {
                 let name = short_name(&slot.dev.name);
@@ -476,5 +483,109 @@ fn short_name(name: &str) -> String {
         name.into()
     } else {
         short.join(" ")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::hidpp::Effect;
+    use crate::hidpp::fake::{full_headset, full_mouse};
+    use std::sync::atomic::Ordering::Relaxed;
+
+    const RED: Lighting = (Effect::Static, [255, 0, 0]);
+
+    fn wants(values: &[(Setting, u16)]) -> Target {
+        Target {
+            values: values.iter().copied().collect(),
+            ..Target::default()
+        }
+    }
+
+    #[test]
+    fn changes_are_sent_once_and_put_back() {
+        let (dev, remote) = full_mouse().open();
+        let mut slot = Slot::new(dev);
+        assert!(slot.online);
+        let mut target = wants(&[(Setting::Dpi, 800)]);
+        target.lighting = Some(RED);
+        for _ in 0..3 {
+            slot.apply(&target).unwrap();
+        }
+        assert_eq!(slot.dev.get(Setting::Dpi).unwrap(), 800);
+        assert_eq!(remote.count(0x2201, 3), 1);
+        assert_eq!(remote.count(0x8070, 3), 1);
+
+        slot.restore();
+        assert_eq!(slot.dev.get(Setting::Dpi).unwrap(), 400);
+        assert_eq!(slot.lighting, None);
+        let writes = remote.count(0x2201, 3);
+        slot.restore(); // nothing left to do
+        assert_eq!(remote.count(0x2201, 3), writes);
+    }
+
+    #[test]
+    fn everything_is_sent_again_after_sleeping() {
+        let (dev, remote) = full_mouse().open();
+        let mut slot = Slot::new(dev);
+        let mut target = wants(&[(Setting::Dpi, 800)]);
+        target.lighting = Some(RED);
+        slot.apply(&target).unwrap();
+        remote.awake.store(false, Relaxed);
+        slot.refresh();
+        assert!(!slot.online);
+        remote.awake.store(true, Relaxed);
+        slot.refresh();
+        assert!(slot.online);
+        slot.apply(&target).unwrap();
+        assert_eq!(remote.count(0x2201, 3), 2);
+        assert_eq!(remote.count(0x8070, 3), 2);
+        slot.restore();
+        assert_eq!(slot.dev.get(Setting::Dpi).unwrap(), 400);
+    }
+
+    #[test]
+    fn a_sleeping_device_is_put_back_when_it_wakes() {
+        let (dev, remote) = full_mouse().open();
+        let mut slot = Slot::new(dev);
+        slot.apply(&wants(&[(Setting::Dpi, 800)])).unwrap();
+        remote.awake.store(false, Relaxed);
+        assert!(slot.apply(&Target::default()).is_err());
+        assert!(!slot.dev.answering);
+        let waking = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(100));
+            remote.awake.store(true, Relaxed);
+        });
+        slot.restore();
+        waking.join().unwrap();
+        assert_eq!(slot.dev.get(Setting::Dpi).unwrap(), 400);
+    }
+
+    #[test]
+    fn a_refused_setting_does_not_stop_the_rest() {
+        let mut fake = full_mouse();
+        fake.memory.clear();
+        let (dev, remote) = fake.open();
+        let mut slot = Slot::new(dev);
+        let mut target = wants(&[(Setting::Dpi, 800)]);
+        target.lighting = Some(RED);
+        assert!(slot.apply(&target).is_err());
+        assert!(slot.dev.answering);
+        assert_eq!(remote.count(0x8070, 3), 1);
+    }
+
+    #[test]
+    fn headset_sound_is_put_back() {
+        let (dev, _) = full_headset().open();
+        let mut slot = Slot::new(dev);
+        let mut target = wants(&[(Setting::Sidetone, 80), (Setting::AutoOff, 30)]);
+        target.equalizer = Some(vec![3, 2, 0, -1, -2]);
+        slot.apply(&target).unwrap();
+        assert_eq!(slot.dev.get(Setting::Sidetone).unwrap(), 80);
+        assert_eq!(slot.dev.equalizer(5).unwrap(), [3, 2, 0, -1, -2]);
+        slot.restore();
+        assert_eq!(slot.dev.get(Setting::Sidetone).unwrap(), 20);
+        assert_eq!(slot.dev.get(Setting::AutoOff).unwrap(), 10);
+        assert_eq!(slot.dev.equalizer(5).unwrap(), [0; 5]);
     }
 }

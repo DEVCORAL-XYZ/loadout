@@ -9,6 +9,9 @@
 //! mode" is never enabled, because it breaks the function keys on the G915 TKL.
 //! That also means the polling rate is read-only: devices refuse to change it.
 
+#[cfg(test)]
+pub mod fake;
+
 use anyhow::{Context, Result, anyhow, bail};
 use std::collections::HashMap;
 use std::fs::{self, File, OpenOptions};
@@ -22,7 +25,7 @@ const LONG: u8 = 0x11;
 const LONG_LEN: usize = 20;
 /// Tags our requests so replies to other HID++ programs are ignored.
 const SOFTWARE_ID: u8 = 0x0B;
-const TIMEOUT: Duration = Duration::from_millis(600);
+const TIMEOUT: Duration = Duration::from_millis(if cfg!(test) { 60 } else { 600 });
 
 /// HID++ feature IDs. Each feature has numbered functions, which are the second
 /// argument of `Device::call`.
@@ -176,13 +179,14 @@ pub struct Device {
     file: File,
     features: HashMap<u16, u8>,
     /// Whether the last request got a reply.
-    answering: bool,
+    pub answering: bool,
 }
 
 enum Answer {
     Reply([u8; 16]),
+    Refused(u8),
     Busy,
-    /// No reply in time.
+    /// No reply in time, or out of reach.
     Nothing,
 }
 
@@ -250,16 +254,18 @@ impl Device {
     fn request(&mut self, index: u8, function: u8, params: &[u8]) -> Result<[u8; 16]> {
         const BUSY_TRIES: usize = 10;
         for _ in 0..BUSY_TRIES {
+            let was_answering = std::mem::replace(&mut self.answering, false);
             let mut answer = self.exchange(index, function, params)?;
-            if matches!(answer, Answer::Nothing) && self.answering {
+            if matches!(answer, Answer::Nothing) && was_answering {
                 // Sleeping wireless devices often miss the request that wakes them.
                 answer = self.exchange(index, function, params)?;
             }
             self.answering = !matches!(answer, Answer::Nothing);
             match answer {
                 Answer::Reply(reply) => return Ok(reply),
+                Answer::Refused(code) => bail!("device refused: {}", refusal(code)),
                 Answer::Busy => std::thread::sleep(Duration::from_millis(30)),
-                Answer::Nothing => bail!("device did not answer"),
+                Answer::Nothing => bail!("asleep or switched off"),
             }
         }
         bail!("device is busy")
@@ -312,11 +318,11 @@ impl Device {
             if matches!(buf[2], 0x8F | 0xFF) && buf[3] == index && buf[4] == call {
                 return match (buf[2], buf[5]) {
                     (0xFF, 8) => Ok(Answer::Busy),
-                    (0xFF, code) => bail!("device refused: {}", refusal(code)),
+                    (0xFF, code) => Ok(Answer::Refused(code)),
                     // Receivers speak the older HID++ 1.0, also on behalf of devices
                     // that are out of reach.
                     (_, 1) => bail!("this is a receiver or an older device"),
-                    (_, 4 | 8 | 9) => bail!("asleep or switched off"),
+                    (_, 4 | 8 | 9) => Ok(Answer::Nothing),
                     (_, code) => bail!("unknown error {code:#04x} from its receiver"),
                 };
             }
@@ -735,88 +741,8 @@ fn voltage_to_percent(mv: u16) -> u8 {
 
 #[cfg(test)]
 mod tests {
+    use super::fake::fake_mouse;
     use super::*;
-    use std::os::fd::OwnedFd;
-    use std::os::unix::net::UnixDatagram;
-    use std::sync::{Arc, Mutex};
-
-    /// Feature, function and parameters.
-    type Calls = Arc<Mutex<Vec<(u16, u8, Vec<u8>)>>>;
-
-    /// A pretend device: answers requests from a table of feature, function,
-    /// parameters and reply. Anything else is refused, like real devices do.
-    struct FakeDevice {
-        features: Vec<u16>,
-        replies: Vec<(u16, u8, Vec<u8>, Vec<u8>)>,
-        /// Says it's busy this many times first.
-        busy: usize,
-    }
-
-    impl FakeDevice {
-        /// Returns the opened device and a list of the calls it receives.
-        fn open(mut self) -> (Device, Calls) {
-            // Datagrams keep reports apart, as hidraw does.
-            let (ours, theirs) = UnixDatagram::pair().unwrap();
-            ours.set_nonblocking(true).unwrap();
-            let calls = Calls::default();
-            let log = calls.clone();
-            std::thread::spawn(move || {
-                let mut msg = [0; 64];
-                while let Ok(LONG_LEN) = theirs.recv(&mut msg) {
-                    let reply = self.answer(&msg[..LONG_LEN], &log);
-                    if theirs.send(&reply).is_err() {
-                        return;
-                    }
-                }
-            });
-            let file = File::from(OwnedFd::from(ours));
-            (Device::from_file(Path::new("/fake"), file).unwrap(), calls)
-        }
-
-        fn answer(&mut self, msg: &[u8], log: &Calls) -> [u8; LONG_LEN] {
-            let (index, function, params) = (msg[2], msg[3] >> 4, &msg[4..]);
-            let mut reply = [0; LONG_LEN];
-            reply[..4].copy_from_slice(&msg[..4]);
-            if index == 0 {
-                let wanted = u16::from_be_bytes([params[0], params[1]]);
-                let found = self.features.iter().position(|f| *f == wanted);
-                reply[4] = found.map_or(0, |i| i as u8 + 1);
-                return reply;
-            }
-            if self.busy > 0 {
-                self.busy -= 1;
-                reply[..6].copy_from_slice(&[LONG, 0xFF, 0xFF, index, msg[3], 8]);
-                return reply;
-            }
-            let feature = self.features[index as usize - 1];
-            log.lock()
-                .unwrap()
-                .push((feature, function, params.to_vec()));
-            let answer = self.replies.iter().find(|(f, n, starts_with, _)| {
-                *f == feature && *n == function && params.starts_with(starts_with)
-            });
-            if let Some((_, _, _, data)) = answer {
-                reply[4..4 + data.len()].copy_from_slice(data);
-            } else {
-                reply[..6].copy_from_slice(&[LONG, 0xFF, 0xFF, index, msg[3], 2]);
-            }
-            reply
-        }
-    }
-
-    fn fake_mouse() -> FakeDevice {
-        let mut name = b"FAKE MOUSE".to_vec();
-        name.resize(16, 0);
-        FakeDevice {
-            features: vec![feature::NAME],
-            replies: vec![
-                (feature::NAME, 0, vec![], vec![10]),
-                (feature::NAME, 1, vec![], name),
-                (feature::NAME, 2, vec![], vec![3]),
-            ],
-            busy: 0,
-        }
-    }
 
     #[test]
     fn reads_and_sets_a_mouse() {
@@ -832,14 +758,14 @@ mod tests {
             (feature::ADJUSTABLE_DPI, 2, vec![], vec![0, 1, 0x90]),
             (feature::ADJUSTABLE_DPI, 3, vec![], vec![]),
         ]);
-        let (mut mouse, calls) = fake.open();
+        let (mut mouse, remote) = fake.open();
         assert_eq!(
             (mouse.name.as_str(), mouse.kind),
             ("FAKE MOUSE", Kind::Mouse)
         );
         assert_eq!(mouse.get(Setting::Dpi).unwrap(), 400);
         assert_eq!(mouse.set(Setting::Dpi, 610).unwrap(), 600);
-        let calls = calls.lock().unwrap();
+        let calls = remote.calls.lock().unwrap();
         let (_, function, params) = calls.last().unwrap();
         assert_eq!((*function, &params[..3]), (3, &[0, 2, 0x58][..]));
     }
@@ -866,14 +792,14 @@ mod tests {
             (DPI, 6, vec![], vec![]),
             (feature::EXTENDED_REPORT_RATE, 2, vec![], vec![5]),
         ]);
-        let (mut mouse, calls) = fake.open();
+        let (mut mouse, remote) = fake.open();
         assert!(mouse.supports(Setting::Dpi));
         assert_eq!(mouse.dpi_steps.first(), Some(&100));
         assert_eq!(mouse.dpi_steps.last(), Some(&32000));
         assert_eq!(mouse.get(Setting::Dpi).unwrap(), 1600);
         assert_eq!(mouse.report_rate(), Some(4000));
         assert_eq!(mouse.set(Setting::Dpi, 870).unwrap(), 900);
-        let calls = calls.lock().unwrap();
+        let calls = remote.calls.lock().unwrap();
         let (_, function, params) = calls.last().unwrap();
         // Both directions, and the lift-off distance it already had.
         assert_eq!(
