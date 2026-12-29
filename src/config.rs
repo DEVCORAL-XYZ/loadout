@@ -40,7 +40,14 @@ impl Profile {
     /// Reads what [`Profile::to_text`] wrote, forgiving what chat apps add around it.
     pub fn from_text(text: &str) -> Result<Self> {
         let text = text.trim_matches(|c: char| c.is_whitespace() || c == '`');
-        serde_json::from_str(text).context("this isn't a Loadout profile")
+        let mut profile: Self =
+            serde_json::from_str(text).context("this isn't a Loadout profile")?;
+        let name = profile.name.split_whitespace().collect::<Vec<_>>();
+        profile.name = name.join(" ").chars().take(60).collect();
+        if profile.name.is_empty() {
+            profile.name = "Imported profile".into();
+        }
+        Ok(profile)
     }
 }
 
@@ -181,6 +188,16 @@ mod tests {
         assert_eq!(Profile::from_text(&text).unwrap(), profile);
         let in_chat = format!("```\n{text}\n```");
         assert_eq!(Profile::from_text(&in_chat).unwrap(), profile);
+        let named = |name: &str| {
+            let profile = Profile {
+                name: name.into(),
+                ..profile.clone()
+            };
+            Profile::from_text(&profile.to_text()).unwrap().name
+        };
+        assert_eq!(named("two\nlines\t"), "two lines");
+        assert_eq!(named(" "), "Imported profile");
+        assert_eq!(named(&"é".repeat(5000)).chars().count(), 60);
         for wrong in ["", "hello", "{}", "[1]"] {
             assert!(Profile::from_text(wrong).is_err());
         }
