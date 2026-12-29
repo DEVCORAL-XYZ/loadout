@@ -73,14 +73,15 @@ export component Clickable inherits Rectangle {
 export component Button inherits Clickable {
     in property <string> text;
     in property <bool> primary;
-    in property <bool> flat;
+    in property <bool> flat; // for lists
+    in property <bool> marked; // the one in a list that Enter picks
     in property <bool> small;
     in property <color> accent: #7c5cff;
     height: small ? 26px : 36px;
     min-width: caption.preferred-width + (small ? 18px : 28px);
     horizontal-stretch: 0;
     border-radius: 9px;
-    background: primary ? (root.has-hover ? accent.brighter(0.15) : accent) : root.has-hover ? #2a2e39 : flat ? transparent : #1d2029;
+    background: primary ? (root.has-hover ? accent.brighter(0.15) : accent) : root.has-hover ? #2a2e39 : flat && !marked ? transparent : #1d2029;
     border-width: root.has-focus ? 2px : 0px;
     border-color: Theme.text;
     animate background { duration: 140ms; }

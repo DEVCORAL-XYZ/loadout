@@ -835,7 +835,12 @@ export component App inherits Window {
         search := Field {
             placeholder: "Search, or type a program name";
             edited(t) => { root.search-library(t); }
-            accepted(t) => { if t != "" { root.add-game(t); root.picking = false; } }
+            accepted(t) => {
+                if t != "" {
+                    root.add-game(root.library.length > 0 ? root.library[0] : t);
+                    root.picking = false;
+                }
+            }
             init => { self.focus-input(); }
             cancelled => { root.picking = false; }
         }
@@ -847,9 +852,10 @@ export component App inherits Window {
             found := VerticalLayout {
                 alignment: start;
                 spacing: 2px;
-                for g in root.library: Button {
+                for g[i] in root.library: Button {
                     text: g;
                     flat: true;
+                    marked: i == 0 && search.text != "";
                     clicked => { root.add-game(g); root.picking = false; }
                 }
                 if root.library.length == 0: Text {
@@ -873,7 +879,7 @@ export component App inherits Window {
 
             if search.text != "": Button {
                 text: "Add “" + search.text + "”";
-                primary: true;
+                primary: root.library.length == 0;
                 accent: root.base;
                 clicked => { root.add-game(search.text); root.picking = false; }
             }
