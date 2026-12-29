@@ -61,6 +61,7 @@ fn main() -> Result<()> {
 fn ask(request: &str) -> Result<()> {
     match remote::send(request).map_err(|_| anyhow!("Loadout isn't running"))? {
         Ok(text) => {
+            allow_closed_pipe();
             println!("{text}");
             Ok(())
         }
@@ -162,7 +163,14 @@ fn quit_cleanly_on_signals() {
     });
 }
 
+/// Lets `loadout devices | head` end quietly, as other programs do. Rust would crash.
+fn allow_closed_pipe() {
+    // SAFETY: this only puts back what the system does by default.
+    unsafe { libc::signal(libc::SIGPIPE, libc::SIG_DFL) };
+}
+
 fn list_devices() {
+    allow_closed_pipe();
     let paths = hidpp::candidates();
     if paths.is_empty() {
         println!("No Logitech G gear found");
