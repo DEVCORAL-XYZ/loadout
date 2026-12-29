@@ -213,6 +213,7 @@ export component App inherits Window {
     in property <string> notice;
     // The profile that was just deleted.
     in-out property <string> deleted;
+    in-out property <string> news; // shown for a moment
     // The picked profile as text, while the share window is open.
     in-out property <string> shared;
     in-out property <bool> importing;
@@ -805,6 +806,7 @@ export component App inherits Window {
                 Text {
                     text: root.deleted != "" ? "Deleted " + root.deleted
                         : root.notice != "" ? root.notice
+                        : root.news != "" ? root.news
                         : root.playing != "" ? "Playing " + root.playing : "No game running";
                     color: root.notice != "" && root.deleted == "" ? #ffb86b : Theme.text-dim;
                     font-size: 12px;
@@ -821,8 +823,8 @@ export component App inherits Window {
 
             Timer {
                 interval: 10s;
-                running: root.deleted != "";
-                triggered => { root.deleted = ""; }
+                running: root.deleted != "" || root.news != "";
+                triggered => { root.deleted = ""; root.news = ""; }
             }
         }
     }

@@ -449,6 +449,7 @@ impl State {
         let game = installed
             .cloned()
             .unwrap_or_else(|| Game::from_program(name.trim()));
+        self.take_from_others(app, &game);
         self.edit_profile(app, |p| {
             if p.name == NEW_PROFILE && p.games.is_empty() {
                 p.name = game.name.clone();
@@ -458,6 +459,20 @@ impl State {
             }
         });
         app.invoke_reset_name();
+    }
+
+    /// A game can only start one profile, so adding it here takes it from the others.
+    fn take_from_others(&self, app: &App, game: &Game) {
+        let selected = app.get_selected() as usize;
+        let mut config = self.config.borrow_mut();
+        for (i, profile) in config.profiles.iter_mut().enumerate() {
+            if i != selected && profile.games.contains(game) {
+                profile.games.retain(|g| g != game);
+                self.profiles.set_row_data(i, (&*profile).into());
+                let news = format!("Moved {} here from {}", game.name, profile.name);
+                app.set_news(news.into());
+            }
+        }
     }
 
     // ---- Devices ----
@@ -1153,6 +1168,11 @@ mod tests {
         window.press("quake");
         assert_eq!(window.profile().games, [Game::from_program("quake")]);
         assert_eq!(window.profile().name, "quake");
+        window.app.invoke_duplicate_profile();
+        window.app.invoke_add_game("quake".into());
+        assert_eq!(window.app.get_news(), "Moved quake here from quake");
+        let config = window.state.config.borrow().clone();
+        assert_eq!([1, 2].map(|i| config.profiles[i].games.len()), [0, 1]);
         window.press("Remove");
         assert!(window.profile().games.is_empty());
 
@@ -1160,8 +1180,7 @@ mod tests {
         window
             .state
             .edit_profile(&window.app, |p| p.name = "Mine".into());
-        window.press("Add game");
-        window.press("quake");
+        window.app.invoke_add_game("quake".into());
         assert_eq!(window.profile().name, "Mine");
     }
 
