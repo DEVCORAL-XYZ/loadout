@@ -156,8 +156,8 @@ export component Segments inherits Rectangle {
     in property <int> current;
     in property <color> accent;
     callback picked(int);
-    // More than five go on two rows.
-    property <int> columns: options.length > 5 ? 4 : max(1, options.length);
+    // More than six go on two rows.
+    property <int> columns: options.length > 6 ? 4 : max(1, options.length);
     property <length> cell: (self.width - 6px) / columns;
     height: 6px + ceil(options.length / columns) * 30px;
     border-radius: 10px;
