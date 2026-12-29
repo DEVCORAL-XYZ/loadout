@@ -11,5 +11,6 @@ The first version. It can:
   auto-off on headsets
 - Show battery levels, and tell you once when one is low
 - Copy, share and import profiles, and undo deleting one
-- Switch profiles from the tray menu, a hotkey or a script
+- Switch profiles from the tray menu, a hotkey or a script, with tab completion in
+  bash, zsh and fish
 - Start when you log in

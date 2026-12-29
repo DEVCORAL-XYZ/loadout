@@ -13,6 +13,9 @@ files="
 644 packaging/70-loadout.rules lib/udev/rules.d/70-loadout.rules
 644 packaging/loadout.desktop share/applications/loadout.desktop
 644 packaging/loadout.1 share/man/man1/loadout.1
+644 packaging/completions/loadout.bash share/bash-completion/completions/loadout
+644 packaging/completions/_loadout share/zsh/site-functions/_loadout
+644 packaging/completions/loadout.fish share/fish/vendor_completions.d/loadout.fish
 644 packaging/loadout.metainfo.xml share/metainfo/io.github.devcoral_xyz.loadout.metainfo.xml
 644 media/icon/loadout.svg share/icons/hicolor/scalable/apps/loadout.svg
 644 media/icon/loadout-48.png share/icons/hicolor/48x48/apps/loadout.png

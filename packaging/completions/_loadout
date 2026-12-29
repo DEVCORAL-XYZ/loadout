@@ -1,0 +1,18 @@
+#compdef loadout
+# Tab completion for zsh.
+local -a commands profiles
+commands=(
+    'profiles:list your profiles'
+    'use:use a profile'
+    'next:use the next profile in the list'
+    'devices:list connected devices'
+    '--hidden:start in the system tray'
+    '--version:print the version'
+    '--help:explain the options'
+)
+if (( CURRENT == 2 )); then
+    _describe 'command' commands
+elif (( CURRENT == 3 )) && [[ $words[2] == use ]]; then
+    profiles=(${(f)"$(loadout profiles 2>/dev/null | cut -c3-)"})
+    compadd -M 'm:{a-z}={A-Z}' -a profiles
+fi
