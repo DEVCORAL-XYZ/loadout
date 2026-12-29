@@ -555,7 +555,8 @@ fn is_permission_denied(error: &anyhow::Error) -> bool {
 
 /// "G915 TKL LIGHTSPEED Wireless RGB Mechanical Gaming Keyboard" -> "G915 TKL"
 fn short_name(name: &str) -> String {
-    const FILLER: [&str; 9] = [
+    const FILLER: [&str; 12] = [
+        "Logitech",
         "LIGHTSPEED",
         "Wireless",
         "RGB",
@@ -564,11 +565,14 @@ fn short_name(name: &str) -> String {
         "Keyboard",
         "Mouse",
         "Headset",
-        "Logitech",
+        "Tunable",
+        "FPS",
+        "w/",
     ];
+    let is_filler = |word: &str| FILLER.iter().any(|f| f.eq_ignore_ascii_case(word));
     let short: Vec<&str> = name
         .split_whitespace()
-        .filter(|w| !FILLER.contains(w))
+        .filter(|word| !is_filler(word))
         .collect();
     if short.is_empty() {
         name.into()
@@ -729,6 +733,21 @@ mod tests {
         assert!(seen.recv_timeout(Duration::from_secs(5)).is_ok());
         events.send(Msg::Quit).unwrap();
         running.join().unwrap();
+    }
+
+    #[test]
+    fn long_names_are_shortened() {
+        for (name, short) in [
+            ("G502 HERO Gaming Mouse", "G502 HERO"),
+            ("G915 WIRELESS RGB MECHANICAL GAMING KEYBOARD", "G915"),
+            ("Tunable RGB Gaming Mouse G502", "G502"),
+            ("G903 LIGHTSPEED Wireless Gaming Mouse w/ HERO", "G903 HERO"),
+            ("G Pro Wireless Gaming Mouse", "G Pro"),
+            ("G502 X PLUS", "G502 X PLUS"),
+            ("Wireless Mouse", "Wireless Mouse"),
+        ] {
+            assert_eq!(short_name(name), short);
+        }
     }
 
     #[test]
