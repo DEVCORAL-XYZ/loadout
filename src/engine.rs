@@ -17,14 +17,13 @@ const BATTERY_EVERY: Duration = Duration::from_secs(30);
 const RETRY_EVERY: Duration = Duration::from_secs(10);
 const RESTORE_ATTEMPTS: usize = 4;
 
-const NOT_ALLOWED: &str = "Loadout is not allowed to talk to your Logitech gear. \
-    Install its udev rule, then replug the device.";
-
 /// Sent to the engine.
 pub enum Msg {
     Config(Config),
     /// A button on this device changed something.
     Changed(PathBuf),
+    /// Try devices that could not be opened again, right now.
+    Retry,
     Quit,
 }
 
@@ -59,6 +58,8 @@ pub struct Snapshot {
     pub active: usize,
     pub game: Option<String>,
     pub notice: Option<String>,
+    /// There is a device here that we are not allowed to use.
+    pub locked: bool,
 }
 
 /// Something we changed, and what to put back afterwards.
@@ -274,14 +275,18 @@ pub fn start(
         inbox,
         events: tx.clone(),
         slots: Vec::new(),
-        retry_at: HashMap::new(),
+        closed: HashMap::new(),
         processes: Vec::new(),
-        permission_denied: false,
         next_tick: Instant::now(),
         next_battery: Instant::now() + BATTERY_EVERY,
         battery_watch: battery::Watch::default(),
     };
     (tx, std::thread::spawn(move || engine.run(publish)))
+}
+
+struct Closed {
+    retry_at: Instant,
+    permission_denied: bool,
 }
 
 struct Engine {
@@ -291,10 +296,9 @@ struct Engine {
     /// Handed to device watchers, so they can report button presses.
     events: Sender<Msg>,
     slots: Vec<Slot>,
-    /// Devices that could not be opened, and when to try them again.
-    retry_at: HashMap<PathBuf, Instant>,
+    /// Devices that could not be opened.
+    closed: HashMap<PathBuf, Closed>,
     processes: Vec<Process>,
-    permission_denied: bool,
     next_tick: Instant,
     next_battery: Instant,
     battery_watch: battery::Watch,
@@ -339,6 +343,10 @@ impl Engine {
                 Ok(Msg::Changed(path)) => {
                     changed.insert(path);
                 }
+                Ok(Msg::Retry) => {
+                    self.closed.clear();
+                    self.next_tick = Instant::now();
+                }
                 Ok(Msg::Quit) | Err(RecvTimeoutError::Disconnected) => break false,
                 Err(RecvTimeoutError::Timeout) => break true,
             }
@@ -364,15 +372,16 @@ impl Engine {
         let now = Instant::now();
         let paths = hidpp::candidates();
         self.slots.retain(|s| paths.contains(&s.dev.path));
-        self.retry_at.retain(|path, _| paths.contains(path));
+        self.closed.retain(|path, _| paths.contains(path));
         for path in paths {
             let known = self.slots.iter().any(|s| s.dev.path == path);
-            let too_soon = self.retry_at.get(&path).is_some_and(|at| now < *at);
+            let too_soon = self.closed.get(&path).is_some_and(|c| now < c.retry_at);
             if known || too_soon {
                 continue;
             }
             match Device::open(&path) {
                 Ok(dev) => {
+                    self.closed.remove(&path);
                     let watch = dev.watcher();
                     let events = self.events.clone();
                     std::thread::spawn(move || {
@@ -381,8 +390,11 @@ impl Engine {
                     self.slots.push(Slot::new(dev));
                 }
                 Err(e) => {
-                    self.permission_denied |= is_permission_denied(&e);
-                    self.retry_at.insert(path, now + RETRY_EVERY);
+                    let closed = Closed {
+                        retry_at: now + RETRY_EVERY,
+                        permission_denied: is_permission_denied(&e),
+                    };
+                    self.closed.insert(path, closed);
                 }
             }
         }
@@ -427,14 +439,12 @@ impl Engine {
                 notice = Some(format!("{name} can't play your voice back: {e:#}"));
             }
         }
-        if self.slots.is_empty() && self.permission_denied {
-            notice = Some(NOT_ALLOWED.into());
-        }
         Snapshot {
             gear: self.slots.iter().map(Slot::info).collect(),
             active,
             game: game.map(|g| g.name.clone()),
             notice,
+            locked: self.closed.values().any(|c| c.permission_denied),
         }
     }
 }

@@ -198,6 +198,12 @@ export component App inherits Window {
     in property <int> active: 0;
     in property <string> playing;
     in property <string> notice;
+    // There's gear here that we aren't allowed to use yet.
+    in property <bool> locked;
+    in property <bool> asking;
+    in property <string> access-error;
+    // The first look for gear is done.
+    in property <bool> looked;
     in property <int> dpi-max: 25600;
     in-out property <int> selected: 0;
     in-out property <bool> auto-switch: true;
@@ -239,6 +245,7 @@ export component App inherits Window {
     callback set-auto(bool);
     callback set-battery-notices(bool);
     callback set-start-on-login(bool);
+    callback ask-for-access();
     callback open-library();
     callback search-library(string);
     callback add-game(string);
@@ -448,7 +455,7 @@ export component App inherits Window {
                 alignment: center;
                 spacing: 8px;
 
-                GearTab {
+                if root.gear.length != 0: GearTab {
                     name: "All gear";
                     selected: root.all-gear;
                     accent: root.base;
@@ -465,9 +472,19 @@ export component App inherits Window {
                     clicked => { root.device = i; }
                 }
                 if root.gear.length == 0: Text {
-                    text: "Looking for Logitech gear…";
-                    color: Theme.text-dim;
+                    text: root.asking ? "Waiting for your password…"
+                        : root.access-error != "" ? root.access-error
+                        : root.locked ? "Loadout needs your permission to use your Logitech gear."
+                        : root.looked ? "No Logitech G gear found. Plug something in and it'll show up here."
+                        : "Looking for Logitech gear…";
+                    color: root.access-error != "" ? #ffb86b : Theme.text-dim;
                     vertical-alignment: center;
+                }
+                if root.gear.length == 0 && root.locked && !root.asking: Button {
+                    text: "Allow";
+                    primary: true;
+                    accent: root.base;
+                    clicked => { root.ask-for-access(); }
                 }
             }
 

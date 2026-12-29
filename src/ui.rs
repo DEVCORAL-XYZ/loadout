@@ -1,5 +1,6 @@
 //! Connects the window in `ui/app.slint` to the profiles and the engine.
 
+use crate::access;
 use crate::autostart;
 use crate::battery;
 use crate::config::{Config, DeviceSettings, Lighting, Profile, Target};
@@ -67,6 +68,24 @@ pub fn publisher(app: &App) -> impl Fn(Snapshot) + Send + 'static {
             });
         });
     }
+}
+
+/// Asks for the password without holding up the window, then tries the devices again.
+fn ask_for_access(app: &App, engine: Option<Sender<Msg>>) {
+    let window = app.as_weak();
+    app.set_asking(true);
+    app.set_access_error("".into());
+    std::thread::spawn(move || {
+        let result = access::ask();
+        if let (Ok(true), Some(engine)) = (&result, engine) {
+            let _ = engine.send(Msg::Retry);
+        }
+        let error = result.err().map(|e| format!("That didn't work: {e:#}."));
+        let _ = window.upgrade_in_event_loop(move |app| {
+            app.set_asking(false);
+            app.set_access_error(error.unwrap_or_default().into());
+        });
+    });
 }
 
 /// Looks for installed games without holding up the window.
@@ -332,6 +351,8 @@ impl State {
         app.set_active(snapshot.active as i32);
         app.set_playing(snapshot.game.unwrap_or_default().into());
         app.set_notice(snapshot.notice.unwrap_or_default().into());
+        app.set_locked(snapshot.locked);
+        app.set_looked(true);
         self.sync(app);
     }
 
@@ -419,6 +440,9 @@ fn connect_callbacks(app: &App, state: &Rc<State>) {
     on!(on_set_auto, |_app, state, on| state.set_auto(on));
     on!(on_set_battery_notices, |_app, state, on| {
         state.set_battery_notices(on);
+    });
+    on!(on_ask_for_access, |app, state| {
+        ask_for_access(app, state.engine.get().cloned());
     });
     on!(on_set_start_on_login, |app, _state, on| {
         if let Err(e) = autostart::set(on) {
