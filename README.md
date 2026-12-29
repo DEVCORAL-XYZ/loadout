@@ -91,6 +91,16 @@ connects it all to the window. Your profiles are saved in
 Logos and screenshots are in [`media/`](media/README.md) if you want to write
 about it.
 
+## Built with Claude
+
+I used [Claude](https://claude.com/claude-code), Anthropic's AI, as an agent on
+this project. It tests Loadout and hunts for bugs: it runs the app on a hidden
+screen, clicks through every control, and reads the settings back from my real
+mouse, keyboard and headset to check they changed and went back afterwards. It
+also wrote a lot of the code, with me deciding what to build and trying it out.
+
+If you find something it missed, please open an issue.
+
 ## Credits
 
 Loadout wouldn't exist without other people's work:
