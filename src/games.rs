@@ -132,6 +132,18 @@ pub fn running() -> Vec<Process> {
         .collect()
 }
 
+/// Programs that are open and have this in their name.
+pub fn running_programs(text: &str) -> Vec<Game> {
+    let mut names: Vec<String> = running()
+        .into_iter()
+        .filter_map(|p| p.names.into_iter().next())
+        .filter(|name| name.contains(text))
+        .collect();
+    names.sort();
+    names.dedup();
+    names.iter().map(|name| Game::from_program(name)).collect()
+}
+
 /// Steam, Heroic and Lutris libraries, plus anything the desktop lists as a game.
 pub fn installed() -> Vec<Game> {
     let home = std::env::home_dir().unwrap_or_default();
@@ -375,6 +387,14 @@ mod tests {
             })
         );
         assert_eq!(desktop_game(&entry.replace("Game;", "Office;")), None);
+    }
+
+    #[test]
+    fn open_programs_can_be_found() {
+        let ours = std::env::current_exe().unwrap();
+        let ours = program_name(ours.to_str().unwrap());
+        assert_eq!(running_programs(&ours), [Game::from_program(&ours)]);
+        assert!(running_programs("no program has this name").is_empty());
     }
 
     #[test]

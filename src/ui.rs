@@ -429,7 +429,11 @@ impl State {
         let text = text.to_lowercase();
         let library = self.library.borrow();
         let matches = |game: &&Game| game.name.to_lowercase().contains(&text);
-        let found = names(library.iter().flatten().filter(matches));
+        let open = match text.chars().count() {
+            0..3 => vec![], // would match all kinds of system programs
+            _ => games::running_programs(&text),
+        };
+        let found = names(library.iter().flatten().filter(matches).chain(&open));
         app.set_library(found);
         app.set_library_loading(library.is_none());
         self.search.replace(text);

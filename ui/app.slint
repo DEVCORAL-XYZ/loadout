@@ -862,8 +862,8 @@ export component App inherits Window {
                 }
                 if root.library.length == 0: Text {
                     text: root.library-loading ? "Looking for your games..."
-                        : search.text == "" ? "No installed games found. Type the game's program name instead."
-                        : "Not in your library. Add it by program name.";
+                        : search.text == "" ? "No installed games found. Open the game and search for its name."
+                        : "Not in your library. If the game is open, its program shows up here.";
                     color: Theme.text-dim;
                     wrap: word-wrap;
                 }
