@@ -721,7 +721,7 @@ mod tests {
             slot.restore();
         };
         std::thread::scope(|scope| {
-            (0..100).for_each(|seed| drop(scope.spawn(move || try_seed(seed))));
+            (0..400).for_each(|seed| drop(scope.spawn(move || try_seed(seed))));
         });
     }
 

@@ -557,7 +557,11 @@ impl Device {
         }
         bands_hz.truncate(count);
         Ok(EqualizerInfo {
-            min: if r[3] == 0 { -range } else { r[3] as i8 },
+            min: if r[3] == 0 {
+                range.saturating_neg()
+            } else {
+                r[3] as i8
+            },
             max: if r[4] == 0 { range } else { r[4] as i8 },
             bands_hz,
         })
