@@ -228,6 +228,7 @@ export component App inherits Window {
     in-out property <bool> auto-switch: true;
     in-out property <bool> battery-notices: true;
     in-out property <bool> start-on-login;
+    in property <string> version;
     property <bool> settings-open;
     property <bool> picking;
     property <UiProfile> current: profiles[selected];
@@ -989,7 +990,12 @@ export component App inherits Window {
         }
 
         HorizontalLayout {
-            alignment: end;
+            Text {
+                text: "Loadout " + root.version;
+                color: Theme.text-dim;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+            }
 
             Button {
                 text: "Done";

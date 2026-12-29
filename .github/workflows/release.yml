@@ -27,7 +27,7 @@ jobs:
         with:
           tool: cargo-deb,cargo-generate-rpm
       - name: Install system packages
-        run: apt-get update && apt-get install -y libfontconfig-dev
+        run: apt-get update && apt-get install -y libfontconfig-dev squashfs-tools
       - name: Build
         run: packaging/build.sh
       - uses: actions/upload-artifact@v7

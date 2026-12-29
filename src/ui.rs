@@ -177,6 +177,7 @@ impl State {
         STATE.with(|shared| {
             let _ = shared.set(state.clone());
         });
+        app.set_version(env!("CARGO_PKG_VERSION").into());
         app.set_eq_levels(state.equalizer.clone().into());
         app.set_auto_switch(state.config.borrow().auto_switch);
         app.set_battery_notices(state.config.borrow().battery_notices);
