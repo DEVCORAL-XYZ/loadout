@@ -163,7 +163,11 @@ fn quit_cleanly_on_signals() {
 }
 
 fn list_devices() {
-    for path in hidpp::candidates() {
+    let paths = hidpp::candidates();
+    if paths.is_empty() {
+        println!("No Logitech G gear found");
+    }
+    for path in paths {
         match Device::open(&path) {
             Ok(device) => print_device(device),
             Err(e) => println!("{}: skipped, {e:#}", path.display()),
