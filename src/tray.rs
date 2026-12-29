@@ -30,7 +30,7 @@ pub fn start(app: &App, wait: bool) -> Option<Handle<Tray>> {
     let tray = Tray {
         window: app.as_weak(),
         icon: tray_icon(&app.get_app_icon()).into_iter().collect(),
-        visible: AtomicBool::new(!wait),
+        visible: AtomicBool::new(true), // tray_unavailable says otherwise
         status: Status::default(),
     };
     tray.assume_sni_available(wait)
