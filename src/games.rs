@@ -284,7 +284,9 @@ fn lutris_games(text: &str) -> Vec<Game> {
 }
 
 fn desktop_game(text: &str) -> Option<Game> {
-    let main = text.split("\n[").next()?; // ignore the extra actions
+    // There can be comments before this, and extra actions after it.
+    let (_, main) = text.split_once("[Desktop Entry]")?;
+    let main = main.split("\n[").next()?;
     let get = |key: &str| {
         main.lines()
             .find_map(|l| l.strip_prefix(key)?.strip_prefix('='))
@@ -313,10 +315,26 @@ fn desktop_game(text: &str) -> Option<Game> {
             rule: Rule::Flatpak(id.into()),
         });
     }
-    let program = program_name(exec.split_whitespace().next()?.trim_matches('"'));
+    let path = match exec.strip_prefix('"') {
+        Some(quoted) => quoted.split('"').next()?,
+        None => exec.split_whitespace().next()?,
+    };
+    let program = program_name(path);
     // Launchers and wrappers would match far too much.
     if [
-        "steam", "flatpak", "env", "sh", "bash", "wine", "lutris", "heroic",
+        "steam",
+        "flatpak",
+        "env",
+        "sh",
+        "bash",
+        "wine",
+        "lutris",
+        "heroic",
+        "java",
+        "python",
+        "python3",
+        "xdg-open",
+        "gamemoderun",
     ]
     .contains(&program.as_str())
     {
@@ -387,6 +405,21 @@ mod tests {
             })
         );
         assert_eq!(desktop_game(&entry.replace("Game;", "Office;")), None);
+    }
+
+    #[test]
+    fn reads_unusual_app_menu_entries() {
+        let rule = |start: &str, exec: &str| {
+            let entry = format!("{start}[Desktop Entry]\nName=A\nCategories=Game;\nExec={exec}\n");
+            desktop_game(&entry).map(|g| g.rule)
+        };
+        let program = |name: &str| Some(Rule::Process(name.into()));
+        assert_eq!(rule("#!/usr/bin/env xdg-open\n", "chess"), program("chess"));
+        assert_eq!(rule("\n# Made by [us]\n", "chess"), program("chess"));
+        assert_eq!(rule("", r#""/opt/My Game/run it" %U"#), program("run it"));
+        // These would match every program that runs the same way.
+        assert_eq!(rule("", "java -jar /opt/game.jar"), None);
+        assert_eq!(rule("", "/usr/bin/python3 /opt/game.py"), None);
     }
 
     #[test]
