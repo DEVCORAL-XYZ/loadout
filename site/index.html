@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Loadout: per-game profiles for Logitech G gear on Linux</title>
+<meta name="description" content="Loadout changes your mouse speed, lighting and headset sound when a game starts, and puts them back when you stop. Free and open source, for Linux.">
+<meta property="og:title" content="Loadout: a different setup for every game">
+<meta property="og:description" content="Automatic profiles for Logitech G gear on Linux. Free and open source.">
+<meta property="og:image" content="https://raw.githubusercontent.com/DEVCORAL-XYZ/loadout/main/media/social/github-social.png">
+<meta property="og:type" content="website">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#957dff">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="preload" href="inter.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-game="desktop">
+<a class="skip" href="#what">Skip to what it does</a>
+
+<header class="stage">
+  <nav aria-label="Main">
+    <a class="logo" href="#top" id="top"><img src="mark.svg" alt="" width="34" height="34">Loadout</a>
+    <a href="#gear">Supported gear</a>
+    <a href="#download">Download</a>
+    <a href="https://github.com/DEVCORAL-XYZ/loadout">GitHub</a>
+  </nav>
+
+  <div class="pitch">
+    <h1>A different setup for every game.</h1>
+    <div>
+      <p>Loadout changes your Logitech G lighting, mouse speed and headset sound when a game starts. Close the game and it all goes back. For Linux, free and open source.</p>
+      <p class="actions">
+        <a class="button" href="#download">Download 0.1.0</a>
+        <a class="button plain" href="https://github.com/DEVCORAL-XYZ/loadout">View the code</a>
+      </p>
+    </div>
+  </div>
+
+  <div class="try">
+    <div class="games" role="group" aria-label="Pretend to start a game">
+      <button type="button" data-pick="desktop" aria-pressed="true">Desktop</button>
+      <button type="button" data-pick="minecraft" aria-pressed="false">Minecraft</button>
+      <button type="button" data-pick="xonotic" aria-pressed="false">Xonotic</button>
+      <button type="button" data-pick="kart" aria-pressed="false">SuperTuxKart</button>
+    </div>
+    <p id="status" aria-live="polite">No game running. Solid violet, 1600 DPI.</p>
+  </div>
+
+  <div class="desk"><div class="board" id="board" aria-hidden="true"></div></div>
+  <p class="hint">Pick a game to see it switch. Then try the keys, or type on your own.</p>
+</header>
+
+<main>
+  <section id="what" class="split">
+    <div>
+      <h2>Set it once, then forget about it</h2>
+      <p>Make a profile, pick a colour and a mouse speed, and tell it which game it’s for. Loadout sits in the system tray and does the rest.</p>
+      <p>It finds your games from Steam, Heroic, Lutris, Flatpak and your app menu, and Minecraft too. For anything else, type the program’s name.</p>
+    </div>
+    <video controls muted loop playsinline preload="none" poster="img/poster.jpg" width="1920" height="1238" aria-label="A short tour of Loadout, with a profile switching on as a game starts"><source src="demo.mp4" type="video/mp4"></video>
+  </section>
+
+  <section class="split flip">
+    <div>
+      <h2>Hear footsteps in one game, bass in the next</h2>
+      <p>Headsets get their own equaliser, with ready-made settings for bass, footsteps and voices. You can hear your own mic, and choose how long the headset waits before it turns off.</p>
+      <p>Every device can follow the profile or go its own way.</p>
+    </div>
+    <img src="img/headset.avif" alt="Loadout’s headset page, with a ten band equaliser" width="1600" height="1032" loading="lazy">
+  </section>
+
+  <section class="facts">
+    <h2>Small things that matter</h2>
+    <dl>
+      <div><dt>It always puts things back</dt><dd>Even after a crash. Loadout remembers how your gear was set and restores it the next time it runs.</dd></div>
+      <div><dt>No account, no internet</dt><dd>It talks straight to your devices. Nothing is sent anywhere.</dd></div>
+      <div><dt>It leaves device memory alone</dt><dd>Loadout never changes firmware or the profiles stored on your mouse or keyboard.</dd></div>
+      <div><dt>It gets along with OpenRGB</dt><dd>Leave lighting on Default and Loadout won’t touch it. Otherwise your colours return when the game closes.</dd></div>
+      <div><dt>Works from a hotkey</dt><dd>Put <code>loadout next</code> on a shortcut or a Stream Deck button.</dd></div>
+      <div><dt>Easy to share</dt><dd>Turn a profile into a line of text, send it to a friend, and they can import it.</dd></div>
+    </dl>
+  </section>
+
+  <section id="gear" class="gear">
+    <div>
+      <h2>Will it work with my gear?</h2>
+      <p>Loadout is new, and I only own three devices. The rest of this list comes from reports Solaar’s users sent in and from how HeadsetControl works. That gear should be fine, but nobody has tried it with Loadout yet.</p>
+      <p>Tried one? <a href="https://github.com/DEVCORAL-XYZ/loadout/issues/new?template=device.yml">Tell me how it went</a>, even if it all worked.</p>
+    </div>
+    <div class="lists">
+      <h3>Tested</h3>
+      <ul class="tested"><li>G502 HERO</li><li>G915 TKL</li><li>PRO X Wireless headset</li></ul>
+      <h3>Should work: mice</h3>
+      <p>G Pro Wireless, PRO X Wireless, PRO X 2, G304, G305, every G502, G604, G703, G903</p>
+      <h3>Should work: keyboards</h3>
+      <p>G213, G515 TKL, G815, G915</p>
+      <h3>Should work: headsets</h3>
+      <p>G535, G633, G635, G733, G933, G935</p>
+      <h3>Won’t work</h3>
+      <p>G600, and the PRO X 2 headset. They talk a different way.</p>
+    </div>
+  </section>
+
+  <section id="download" class="download">
+    <h2>Download Loadout 0.1.0</h2>
+    <ul>
+      <li><a href="https://github.com/DEVCORAL-XYZ/loadout/releases/download/v0.1.0/loadout_0.1.0-1_amd64.deb"><b>Debian, Ubuntu, Mint</b><span>.deb</span></a><code>sudo apt install ./loadout_*.deb</code></li>
+      <li><a href="https://github.com/DEVCORAL-XYZ/loadout/releases/download/v0.1.0/loadout-0.1.0-1.x86_64.rpm"><b>Fedora</b><span>.rpm</span></a><code>sudo dnf install ./loadout-*.rpm</code></li>
+      <li><a href="https://github.com/DEVCORAL-XYZ/loadout/releases/download/v0.1.0/Loadout-0.1.0-x86_64.AppImage"><b>Most other distros</b><span>.AppImage</span></a><code>chmod +x Loadout-*.AppImage</code></li>
+    </ul>
+    <p>Needs a 64-bit PC with Debian 12, Ubuntu 22.04 or anything newer. On Arch, build it from the <a href="https://github.com/DEVCORAL-XYZ/loadout/tree/main/packaging/arch">PKGBUILD</a>. Checksums and older versions are on the <a href="https://github.com/DEVCORAL-XYZ/loadout/releases">releases page</a>.</p>
+  </section>
+
+  <section class="notyet">
+    <h2>What it can’t do yet</h2>
+    <p>Button remapping, macros and per-key lighting aren’t in. You can see your polling rate but not change it, and firmware updates are left out on purpose because a bad one can kill a device. The <a href="https://github.com/DEVCORAL-XYZ/loadout/blob/main/ROADMAP.md">roadmap</a> says what’s next.</p>
+    <p>If you need pairing or deeper device settings, use <a href="https://github.com/pwr-Solaar/Solaar">Solaar</a>. Loadout learned most of what it knows from it.</p>
+  </section>
+</main>
+
+<footer>
+  <p>Made by DevCoral with <a href="https://claude.com/claude-code">Claude</a>. Licensed under <a href="https://github.com/DEVCORAL-XYZ/loadout/blob/main/LICENSE">GPL 3 or later</a>.</p>
+  <p>Loadout isn’t made, endorsed or supported by Logitech. Product and game names belong to their owners.</p>
+</footer>
+<script src="keyboard.js"></script>
+</body>
+</html>
