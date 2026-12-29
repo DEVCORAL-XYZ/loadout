@@ -19,7 +19,8 @@ goes back to how it was.
 
 ## What it does
 
-- Sets mouse DPI and lighting (solid, breathe, cycle or off) for each game
+- Sets mouse DPI and lighting for each game: solid, breathe, cycle, wave, ripple
+  or off
 - Finds your Steam, Heroic (Epic, GOG, Amazon), Lutris and desktop games, and
   Minecraft. Anything else, just type the program's name
 - Lets each device have its own settings, like keyboard brightness, or the
@@ -66,8 +67,10 @@ Then open Loadout from your app menu. To have it start with your desktop, turn o
 - **You can see the polling rate but not change it.** The G502 refuses unless you
   switch it into a mode that breaks the function keys on the G915.
 - **No firmware updates, on purpose.** A bad one can kill a device.
-- **If Loadout gets force killed**, it can't put your settings back. Turn the mouse
-  or keyboard off and on again and they'll clear. Headsets may remember theirs.
+- **If Loadout crashes or gets killed**, it puts your settings back the next time it
+  runs. Until then, turning the mouse or keyboard off and on again does it too.
+- **Waves and ripples need a keyboard that has them.** Everything else shows the
+  closest thing it can do.
 
 Button remapping, G-key macros and per-key lighting aren't in yet.
 
