@@ -154,7 +154,7 @@ I used [Claude](https://claude.com/claude-code), Anthropic's AI, as an agent on
 this project. It tests Loadout and hunts for bugs: it runs the app on a hidden
 screen, clicks through every control, and reads the settings back from my real
 mouse, keyboard and headset to check they changed and went back afterwards. It
-also wrote some of the code, with me deciding what to build and trying it out.
+also wrote a lot of the code, with me deciding what to build and trying it out.
 
 If you find something it missed, please open an issue.
 
