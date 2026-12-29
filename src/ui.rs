@@ -699,3 +699,200 @@ fn model<T: Clone + 'static>(items: impl Iterator<Item = T>) -> ModelRc<T> {
 fn names<'a>(games: impl Iterator<Item = &'a Game>) -> ModelRc<SharedString> {
     model(games.map(|g| g.name.as_str().into()))
 }
+
+/// Uses the window through its accessibility labels, without showing it.
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::hidpp::{Battery, EqualizerInfo};
+    use i_slint_backend_testing::{ElementHandle, init_no_event_loop, mock_elapsed_time};
+    use std::time::Duration;
+
+    const KEYBOARD: &str = "Fake Keyboard";
+    const HEADSET: &str = "Fake Headset";
+
+    struct Window {
+        app: App,
+        state: Rc<State>,
+    }
+
+    impl Window {
+        /// Desktop and one more profile, which is picked.
+        fn open() -> Self {
+            init_no_event_loop();
+            let app = App::new().unwrap();
+            let state = State::attach(&app, Config::default());
+            state.show(
+                &app,
+                Snapshot {
+                    gear: vec![gear(KEYBOARD, Kind::Keyboard), gear(HEADSET, Kind::Headset)],
+                    ..Snapshot::default()
+                },
+            );
+            let window = Window { app, state };
+            window.press("New profile");
+            window
+        }
+
+        fn find(&self, label: &str) -> Option<ElementHandle> {
+            ElementHandle::find_by_accessible_label(&self.app, label).next()
+        }
+
+        fn press(&self, label: &str) {
+            let element = self.find(label).unwrap_or_else(|| panic!("no {label}"));
+            element.invoke_accessible_default_action();
+            mock_elapsed_time(Duration::from_millis(1)); // lets the window react
+        }
+
+        fn write(&self, label: &str, text: &str) {
+            let element = self.find(label).unwrap_or_else(|| panic!("no {label}"));
+            element.set_accessible_value(text);
+        }
+
+        fn profile(&self) -> Profile {
+            let selected = self.app.get_selected() as usize;
+            self.state.config.borrow().profiles[selected].clone()
+        }
+
+        fn names(&self) -> Vec<String> {
+            let config = self.state.config.borrow();
+            config.profiles.iter().map(|p| p.name.clone()).collect()
+        }
+    }
+
+    fn gear(name: &str, kind: Kind) -> GearInfo {
+        let headset = kind == Kind::Headset;
+        let equalizer = EqualizerInfo {
+            min: -12,
+            max: 12,
+            bands_hz: vec![32, 64, 125, 250, 500, 1000, 2000, 4000, 8000, 16000],
+        };
+        let values = if headset {
+            vec![(Setting::Sidetone, 0), (Setting::AutoOff, 10)]
+        } else {
+            vec![(Setting::Brightness, 50)]
+        };
+        GearInfo {
+            full_name: name.into(),
+            name: name.into(),
+            kind,
+            online: true,
+            battery: Some(Battery {
+                percent: 80,
+                charging: false,
+            }),
+            firmware: None,
+            polling_hz: None,
+            has_lighting: !headset,
+            has_patterns: !headset,
+            dpi_max: None,
+            brightness_max: 100,
+            values: values.into_iter().collect(),
+            equalizer: headset.then(|| (equalizer, vec![0; 10])),
+        }
+    }
+
+    #[test]
+    fn every_effect_can_be_picked() {
+        let window = Window::open();
+        for (label, effect) in [
+            ("Breathe", Some(Effect::Breathe)),
+            ("Cycle", Some(Effect::Cycle)),
+            ("Off", Some(Effect::Off)),
+            ("Wave", Some(Effect::Wave)),
+            ("Ripple", Some(Effect::Ripple)),
+            ("Default", None),
+            ("Solid", Some(Effect::Static)),
+        ] {
+            window.press(label);
+            assert_eq!(window.profile().effect, effect, "{label}");
+        }
+    }
+
+    #[test]
+    fn mouse_speed_can_be_set_and_reset() {
+        let window = Window::open();
+        window.press("800");
+        assert_eq!(window.profile().dpi, Some(800));
+        window.press("Use speed from Desktop");
+        assert_eq!(window.profile().dpi, None);
+    }
+
+    #[test]
+    fn one_device_can_differ() {
+        let window = Window::open();
+        window.press(KEYBOARD);
+        window.press("Breathe");
+        let own = &window.profile().devices[KEYBOARD];
+        assert_eq!(own.lighting.map(|l| l.0), Some(Effect::Breathe));
+        window.press("Shared");
+        assert!(window.profile().devices.is_empty());
+
+        window.press(HEADSET);
+        assert!(window.find("Breathe").is_none());
+        window.press("Bass");
+        assert!(window.profile().devices[HEADSET].equalizer.is_some());
+    }
+
+    #[test]
+    fn profiles_can_be_copied_deleted_and_brought_back() {
+        let window = Window::open();
+        window.press("800");
+        window.press("Duplicate");
+        assert_eq!(
+            window.names(),
+            ["Desktop", "New profile", "New profile copy"]
+        );
+        assert_eq!(window.profile().dpi, Some(800));
+        window.press("Delete");
+        assert_eq!(window.names(), ["Desktop", "New profile"]);
+        window.press("Undo");
+        assert_eq!(window.profile().name, "New profile copy");
+        assert!(window.find("Undo").is_none());
+
+        window.press("Desktop");
+        assert!(window.find("Delete").is_none());
+    }
+
+    #[test]
+    fn profiles_can_be_shared_and_imported() {
+        let window = Window::open();
+        window.press("800");
+        window.press("Share");
+        let text = window.app.get_shared();
+        window.press("Done");
+        window.press("Import");
+        window.write("Paste a shared profile here", "nonsense");
+        window.app.invoke_import_profile("nonsense".into());
+        assert!(window.app.get_importing());
+        assert!(!window.app.get_import_error().is_empty());
+        window.app.invoke_import_profile(text);
+        assert!(!window.app.get_importing());
+        assert_eq!(window.names().len(), 3);
+        assert_eq!(window.profile().dpi, Some(800));
+    }
+
+    #[test]
+    fn games_can_be_added_and_removed() {
+        let window = Window::open();
+        window
+            .state
+            .set_library(&window.app, vec![Game::from_program("quake")]);
+        window.press("Add game");
+        window.press("quake");
+        assert_eq!(window.profile().games, [Game::from_program("quake")]);
+        window.press("Remove");
+        assert!(window.profile().games.is_empty());
+    }
+
+    #[test]
+    fn settings_can_be_switched() {
+        let window = Window::open();
+        window.press("Settings");
+        window.press("Switch profiles when a game starts");
+        window.press("Tell me when a battery is low");
+        let config = window.state.config.borrow();
+        assert!(!config.auto_switch);
+        assert!(!config.battery_notices);
+    }
+}

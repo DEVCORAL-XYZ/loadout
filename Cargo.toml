@@ -26,6 +26,9 @@ lto = "thin"
 codegen-units = 1
 strip = true
 
+[dev-dependencies]
+i-slint-backend-testing = "1.19.1"
+
 [package.metadata.deb]
 section = "utils"
 license-file = ["LICENSE", "0"]
