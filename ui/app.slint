@@ -888,7 +888,7 @@ export component App inherits Window {
                     clicked => { root.add-game(g); root.picking = false; }
                 }
                 if root.library.length == 0: Text {
-                    text: root.library-loading ? "Looking for your games..."
+                    text: root.library-loading ? "Looking for your games…"
                         : search.text == "" ? "No installed games found. Open the game and search for its name."
                         : "Not in your library. If the game is open, its program shows up here.";
                     color: Theme.text-dim;

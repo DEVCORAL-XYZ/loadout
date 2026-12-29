@@ -625,6 +625,12 @@ export component Dialog inherits Rectangle {
         clicked => { root.closed(); }
     }
 
+    // These two keep the Tab key from reaching what's behind the panel.
+    FocusScope {
+        width: 0px;
+        focus-gained => { keys.focus(); }
+    }
+
     keys := FocusScope {
         width: root.panel-width;
         height: root.panel-height;
@@ -662,5 +668,10 @@ export component Dialog inherits Rectangle {
                 @children
             }
         }
+    }
+
+    FocusScope {
+        width: 0px;
+        focus-gained => { keys.focus(); }
     }
 }

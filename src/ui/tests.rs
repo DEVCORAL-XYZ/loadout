@@ -3,7 +3,7 @@
 use super::*;
 use crate::hidpp::{Battery, EqualizerInfo};
 use i_slint_backend_testing::{ElementHandle, init_no_event_loop, mock_elapsed_time};
-use slint::platform::WindowEvent;
+use slint::platform::{Key, WindowEvent};
 use std::time::Duration;
 
 const KEYBOARD: &str = "Fake Keyboard";
@@ -40,6 +40,14 @@ impl Window {
         let element = self.find(label).unwrap_or_else(|| panic!("no {label}"));
         element.invoke_accessible_default_action();
         mock_elapsed_time(Duration::from_millis(1)); // lets the window react
+    }
+
+    fn key(&self, key: Key) {
+        let text = SharedString::from(key);
+        let window = self.app.window();
+        window.dispatch_event(WindowEvent::KeyPressed { text: text.clone() });
+        window.dispatch_event(WindowEvent::KeyReleased { text });
+        mock_elapsed_time(Duration::from_millis(1));
     }
 
     fn write(&self, label: &str, text: &str) {
@@ -329,4 +337,16 @@ fn settings_can_be_switched() {
     let config = window.state.config.borrow();
     assert!(!config.auto_switch);
     assert!(!config.battery_notices);
+}
+
+#[test]
+fn tab_stays_inside_an_open_dialog() {
+    let window = Window::open();
+    window.press("Settings");
+    for _ in 0..6 {
+        window.key(Key::Tab); // four controls, round the end, and back to the first
+    }
+    window.key(Key::Return);
+    assert_eq!(window.app.get_selected(), 1);
+    assert!(!window.app.get_auto_switch());
 }
