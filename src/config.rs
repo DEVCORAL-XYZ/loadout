@@ -31,6 +31,19 @@ pub struct DeviceSettings {
     pub equalizer: Option<Vec<i8>>,
 }
 
+impl Profile {
+    /// One line of text that can be sent to someone else.
+    pub fn to_text(&self) -> String {
+        serde_json::to_string(self).unwrap_or_default()
+    }
+
+    /// Reads what [`Profile::to_text`] wrote, forgiving what chat apps add around it.
+    pub fn from_text(text: &str) -> Result<Self> {
+        let text = text.trim_matches(|c: char| c.is_whitespace() || c == '`');
+        serde_json::from_str(text).context("this isn't a Loadout profile")
+    }
+}
+
 pub type Lighting = (Effect, [u8; 3]);
 
 /// What one device should be set to. Anything missing goes back to how it was.
@@ -157,6 +170,21 @@ impl Config {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn profiles_can_be_shared() {
+        let mut profile = Config::default().profiles.remove(0);
+        profile.name = "Søren's \"fast\" one".into();
+        profile.games.push(Game::from_program("quake"));
+        let text = profile.to_text();
+        assert!(!text.contains('\n'));
+        assert_eq!(Profile::from_text(&text).unwrap(), profile);
+        let in_chat = format!("```\n{text}\n```");
+        assert_eq!(Profile::from_text(&in_chat).unwrap(), profile);
+        for wrong in ["", "hello", "{}", "[1]"] {
+            assert!(Profile::from_text(wrong).is_err());
+        }
+    }
 
     #[test]
     fn settings_come_from_the_closest_layer() {

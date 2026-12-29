@@ -190,6 +190,23 @@ impl State {
         self.insert_profile(app, selected + 1, copy);
     }
 
+    fn share_profile(&self, app: &App) {
+        let config = self.config.borrow();
+        let profile = &config.profiles[app.get_selected() as usize];
+        app.set_shared(profile.to_text().into());
+    }
+
+    fn import_profile(&self, app: &App, text: &str) {
+        match Profile::from_text(text) {
+            Ok(profile) => {
+                let end = self.config.borrow().profiles.len();
+                self.insert_profile(app, end, profile);
+                app.set_importing(false);
+            }
+            Err(e) => app.set_import_error(format!("Sorry, {e}.").into()),
+        }
+    }
+
     /// Adds a profile at this place in the list and picks it.
     fn insert_profile(&self, app: &App, index: usize, profile: Profile) {
         self.profiles.insert(index, (&profile).into());
@@ -472,6 +489,9 @@ fn connect_callbacks(app: &App, state: &Rc<State>) {
     on!(on_add_profile, |app, state| state.add_profile(app));
     on!(on_duplicate_profile, |app, state| state
         .duplicate_profile(app));
+    on!(on_share_profile, |app, state| state.share_profile(app));
+    on!(on_import_profile, |app, state, text| state
+        .import_profile(app, &text));
     on!(on_undo_delete, |app, state| state.undo_delete(app));
     on!(on_delete_profile, |app, state| state.delete_profile(app));
     on!(on_use_now, |app, state| state.use_now(app));

@@ -497,11 +497,14 @@ export component Fact inherits HorizontalLayout {
 
 export component Field inherits Rectangle {
     in property <string> placeholder;
-    out property <string> text: input.text;
+    in-out property <string> text <=> input.text;
+    in property <bool> read-only;
     callback edited(string);
     callback accepted(string);
     callback cancelled;
     public function focus-input() { input.focus(); }
+    public function copy-all() { input.select-all(); input.copy(); }
+    public function paste() { input.paste(); }
     height: 40px;
     border-radius: 10px;
     background: #0b0c10;
@@ -513,6 +516,7 @@ export component Field inherits Rectangle {
         color: Theme.text-dim;
     }
     input := TextInput {
+        read-only: root.read-only;
         x: 14px;
         width: parent.width - 28px;
         color: Theme.text;
@@ -532,6 +536,8 @@ export component Dialog inherits Rectangle {
     in property <string> title;
     in property <length> panel-width: 460px;
     in property <length> panel-height: 520px;
+    // Set when a text field in it takes the keyboard.
+    in property <bool> has-field;
     callback closed;
     background: #000000a8;
 
@@ -542,7 +548,7 @@ export component Dialog inherits Rectangle {
     keys := FocusScope {
         width: root.panel-width;
         height: root.panel-height;
-        init => { self.focus(); }
+        init => { if !root.has-field { self.focus(); } }
         key-pressed(e) => {
             if e.text == Key.Escape {
                 root.closed();

@@ -27,6 +27,7 @@ goes back to how it was.
   equaliser, sidetone and auto-off on a headset
 - Shows DPI and battery live, plus firmware versions
 - Tells you once when a battery is running low, and never nags
+- Copies profiles, and turns them into text you can send to a friend
 - Sits in the system tray while you play
 
 ## Will it work with my stuff?

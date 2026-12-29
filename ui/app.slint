@@ -201,6 +201,10 @@ export component App inherits Window {
     in property <string> notice;
     // The profile that was just deleted.
     in-out property <string> deleted;
+    // The picked profile as text, while the share window is open.
+    in-out property <string> shared;
+    in-out property <bool> importing;
+    in-out property <string> import-error;
     // There's gear here that we aren't allowed to use yet.
     in property <bool> locked;
     in property <bool> asking;
@@ -241,6 +245,8 @@ export component App inherits Window {
     callback duplicate-profile();
     callback delete-profile();
     callback undo-delete();
+    callback share-profile();
+    callback import-profile(string);
     callback rename(string);
     callback set-color(color);
     callback set-effect(int);
@@ -354,9 +360,19 @@ export component App inherits Window {
                     }
                 }
 
-                Button {
-                    text: "New profile";
-                    clicked => { root.add-profile(); }
+                HorizontalLayout {
+                    spacing: 8px;
+
+                    Button {
+                        text: "New profile";
+                        horizontal-stretch: 1;
+                        clicked => { root.add-profile(); }
+                    }
+
+                    Button {
+                        text: "Import";
+                        clicked => { root.import-error = ""; root.importing = true; }
+                    }
                 }
 
                 Button {
@@ -393,6 +409,11 @@ export component App inherits Window {
                 Button {
                     text: "Duplicate";
                     clicked => { root.duplicate-profile(); }
+                }
+
+                Button {
+                    text: "Share";
+                    clicked => { root.share-profile(); }
                 }
 
                 if root.selected != 0: Button {
@@ -741,6 +762,7 @@ export component App inherits Window {
 
     if root.picking: Dialog {
         title: "Add a game";
+        has-field: true;
         closed => { root.picking = false; }
 
         search := Field {
@@ -787,6 +809,88 @@ export component App inherits Window {
                 primary: true;
                 accent: root.base;
                 clicked => { root.add-game(search.text); root.picking = false; }
+            }
+        }
+    }
+
+    if root.shared != "": Dialog {
+        property <bool> copied;
+        title: "Share " + root.current.name;
+        panel-height: 220px;
+        closed => { root.shared = ""; }
+
+        Text {
+            text: "Send this to a friend, and they can add it with Import.";
+            color: Theme.text-dim;
+            wrap: word-wrap;
+        }
+
+        code := Field {
+            text: root.shared;
+            read-only: true;
+            cancelled => { root.shared = ""; }
+        }
+
+        Rectangle {
+            vertical-stretch: 1;
+        }
+
+        HorizontalLayout {
+            spacing: 10px;
+            alignment: end;
+
+            Button {
+                text: "Done";
+                clicked => { root.shared = ""; }
+            }
+
+            Button {
+                text: copied ? "Copied" : "Copy";
+                primary: true;
+                accent: root.base;
+                clicked => { code.copy-all(); copied = true; }
+            }
+        }
+    }
+
+    if root.importing: Dialog {
+        title: "Import a profile";
+        has-field: true;
+        panel-height: 220px;
+        closed => { root.importing = false; }
+
+        incoming := Field {
+            placeholder: "Paste a shared profile here";
+            init => { self.focus-input(); }
+            edited => { root.import-error = ""; }
+            accepted(t) => { root.import-profile(t); }
+            cancelled => { root.importing = false; }
+        }
+
+        Text {
+            text: root.import-error;
+            color: #ffb86b;
+            wrap: word-wrap;
+        }
+
+        Rectangle {
+            vertical-stretch: 1;
+        }
+
+        HorizontalLayout {
+            spacing: 10px;
+            alignment: end;
+
+            Button {
+                text: "Cancel";
+                clicked => { root.importing = false; }
+            }
+
+            Button {
+                text: "Import";
+                primary: true;
+                accent: root.base;
+                clicked => { root.import-profile(incoming.text); }
             }
         }
     }

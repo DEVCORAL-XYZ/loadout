@@ -5,12 +5,12 @@ isn't here and should be, open an issue.
 
 ## Next
 
+- **Button actions.** Make the extra mouse buttons and G-keys press other keys.
+- **An AUR package and an AppImage.**
 
 ## Later
 
-- **Button actions.** Make the extra mouse buttons and G-keys press other keys.
 - **Per-key lighting.** Light up only the keys a game uses.
-- **Import and export.** Share a profile with a friend.
 - **More languages.**
 
 ## Not planned
