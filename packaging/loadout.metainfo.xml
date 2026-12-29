@@ -14,8 +14,9 @@
       starts, and puts everything back when you stop playing.
     </p>
     <ul>
-      <li>Lighting, mouse speed, sidetone and equaliser for each game</li>
-      <li>Finds games from Steam, Heroic, Lutris and your app menu</li>
+      <li>Lighting, from one colour to a moving rainbow, and mouse speed for each game</li>
+      <li>Equaliser, sidetone and auto-off for headsets</li>
+      <li>Finds games from Steam, Heroic, Lutris, Flatpak and your app menu</li>
       <li>Different settings for each device if you want them</li>
       <li>Battery levels, with a notice when one is running low</li>
     </ul>
@@ -33,6 +34,14 @@
     <screenshot type="default">
       <caption>Each profile has its own lighting and speed</caption>
       <image>https://raw.githubusercontent.com/DEVCORAL-XYZ/loadout/main/media/screenshots/desktop.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>A rainbow wave for one game, plain colours for another</caption>
+      <image>https://raw.githubusercontent.com/DEVCORAL-XYZ/loadout/main/media/screenshots/supertuxkart.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Shape the sound of your headset</caption>
+      <image>https://raw.githubusercontent.com/DEVCORAL-XYZ/loadout/main/media/screenshots/headset.png</image>
     </screenshot>
     <screenshot>
       <caption>Pick from the games you have installed</caption>
