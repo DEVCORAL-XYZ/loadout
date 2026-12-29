@@ -6,6 +6,7 @@ use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::fs;
+use std::io::Write;
 use std::path::{Path, PathBuf};
 
 /// `None` means "same as the first profile"; there, it means "leave the device alone".
@@ -114,7 +115,9 @@ pub fn write_whole(path: &Path, text: &str) -> Result<()> {
     let path = fs::canonicalize(path).unwrap_or_else(|_| path.into());
     fs::create_dir_all(path.parent().context("no folder to save in")?)?;
     let partial = path.with_extension("json.new");
-    fs::write(&partial, text)?;
+    let mut file = fs::File::create(&partial)?;
+    file.write_all(text.as_bytes())?;
+    file.sync_all()?; // or a power cut could leave the new file empty
     fs::rename(partial, path)?;
     Ok(())
 }
