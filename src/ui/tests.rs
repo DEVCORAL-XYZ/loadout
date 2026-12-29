@@ -350,3 +350,26 @@ fn tab_stays_inside_an_open_dialog() {
     assert_eq!(window.app.get_selected(), 1);
     assert!(!window.app.get_auto_switch());
 }
+
+#[test]
+fn silly_shared_profiles_do_no_harm() {
+    let window = Window::open();
+    let long = "x".repeat(50_000);
+    let settings = r#"{"lighting": ["ripple", [255, 255, 255]], "equalizer": [127, -128, 0],
+        "values": {"dpi": 65535, "brightness": 65535, "sidetone": 65535, "auto_off": 65535}}"#;
+    let text = format!(
+        r#"{{"name": "\u0000 {long}", "color": [0, 0, 0], "effect": "wave", "dpi": 0,
+            "games": [{{"name": "", "process": ""}}, {{"name": "{long}", "steam": 4294967295}}],
+            "devices": {{"{KEYBOARD}": {settings}, "{HEADSET}": {settings}, "": {settings}}}}}"#
+    );
+    window.app.invoke_import_profile(text.into());
+    assert_eq!(window.app.get_import_error(), "");
+    assert_eq!(window.profile().dpi, Some(0));
+    for device in [-1, 0, 1] {
+        window.app.set_device(device);
+        mock_elapsed_time(Duration::from_millis(1));
+    }
+    window.press("Flat"); // the headset's page still works
+    let own = window.profile().devices[HEADSET].clone();
+    assert_eq!(own.equalizer, Some(vec![0; 10]));
+}
