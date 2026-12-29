@@ -179,6 +179,13 @@ pub struct Device {
     answering: bool,
 }
 
+enum Answer {
+    Reply([u8; 16]),
+    Busy,
+    /// No reply in time.
+    Nothing,
+}
+
 /// Every Logitech hidraw node that can carry HID++ long reports.
 pub fn candidates() -> Vec<PathBuf> {
     let Ok(dir) = fs::read_dir("/sys/class/hidraw") else {
@@ -241,17 +248,25 @@ impl Device {
     }
 
     fn request(&mut self, index: u8, function: u8, params: &[u8]) -> Result<[u8; 16]> {
-        let mut reply = self.exchange(index, function, params)?;
-        if reply.is_none() && self.answering {
-            // Sleeping wireless devices often miss the request that wakes them.
-            reply = self.exchange(index, function, params)?;
+        const BUSY_TRIES: usize = 10;
+        for _ in 0..BUSY_TRIES {
+            let mut answer = self.exchange(index, function, params)?;
+            if matches!(answer, Answer::Nothing) && self.answering {
+                // Sleeping wireless devices often miss the request that wakes them.
+                answer = self.exchange(index, function, params)?;
+            }
+            self.answering = !matches!(answer, Answer::Nothing);
+            match answer {
+                Answer::Reply(reply) => return Ok(reply),
+                Answer::Busy => std::thread::sleep(Duration::from_millis(30)),
+                Answer::Nothing => bail!("device did not answer"),
+            }
         }
-        self.answering = reply.is_some();
-        reply.context("device did not answer")
+        bail!("device is busy")
     }
 
-    /// Sends one request. Returns `None` if there is no reply in time.
-    fn exchange(&mut self, index: u8, function: u8, params: &[u8]) -> Result<Option<[u8; 16]>> {
+    /// Sends one request and waits for its reply.
+    fn exchange(&mut self, index: u8, function: u8, params: &[u8]) -> Result<Answer> {
         let mut buf = [0u8; 64];
         while matches!(self.file.read(&mut buf), Ok(n) if n > 0) {} // drop stale input
 
@@ -265,7 +280,7 @@ impl Device {
         loop {
             let left = deadline.saturating_duration_since(Instant::now());
             if left.is_zero() {
-                return Ok(None);
+                return Ok(Answer::Nothing);
             }
             let mut pfd = libc::pollfd {
                 fd: self.file.as_raw_fd(),
@@ -292,10 +307,15 @@ impl Device {
                 let mut out = [0; 16];
                 let len = n.min(LONG_LEN) - 4;
                 out[..len].copy_from_slice(&buf[4..4 + len]);
-                return Ok(Some(out));
+                return Ok(Answer::Reply(out));
             }
             if matches!(buf[2], 0x8F | 0xFF) && buf[3] == index && buf[4] == call {
-                bail!("device refused request (error {:#04x})", buf[5]);
+                return match (buf[2], buf[5]) {
+                    (0xFF, 8) => Ok(Answer::Busy),
+                    (0xFF, code) => bail!("device refused: {}", refusal(code)),
+                    // The older HID++ 1.0, which is what receivers speak.
+                    (_, code) => bail!("not a HID++ 2.0 device (error {code:#04x})"),
+                };
             }
         }
     }
@@ -635,6 +655,21 @@ impl Device {
     }
 }
 
+/// The error codes of HID++ 2.0.
+fn refusal(code: u8) -> String {
+    let reason = match code {
+        2 => "invalid argument",
+        3 => "value out of range",
+        4 => "hardware error",
+        5 => "not allowed",
+        6 => "no such feature",
+        7 => "no such function",
+        9 => "unsupported",
+        _ => return format!("unknown error {code:#04x}"),
+    };
+    reason.into()
+}
+
 fn firmware_version(r: &[u8; 16]) -> String {
     let build = u16::from_be_bytes([r[6], r[7]]);
     let version = format!("{:02X}.{:02X}", r[4], r[5]);
@@ -710,11 +745,13 @@ mod tests {
     struct FakeDevice {
         features: Vec<u16>,
         replies: Vec<(u16, u8, Vec<u8>, Vec<u8>)>,
+        /// Says it's busy this many times first.
+        busy: usize,
     }
 
     impl FakeDevice {
         /// Returns the opened device and a list of the calls it receives.
-        fn open(self) -> (Device, Calls) {
+        fn open(mut self) -> (Device, Calls) {
             // Datagrams keep reports apart, as hidraw does.
             let (ours, theirs) = UnixDatagram::pair().unwrap();
             ours.set_nonblocking(true).unwrap();
@@ -733,7 +770,7 @@ mod tests {
             (Device::from_file(Path::new("/fake"), file).unwrap(), calls)
         }
 
-        fn answer(&self, msg: &[u8], log: &Calls) -> [u8; LONG_LEN] {
+        fn answer(&mut self, msg: &[u8], log: &Calls) -> [u8; LONG_LEN] {
             let (index, function, params) = (msg[2], msg[3] >> 4, &msg[4..]);
             let mut reply = [0; LONG_LEN];
             reply[..4].copy_from_slice(&msg[..4]);
@@ -741,6 +778,11 @@ mod tests {
                 let wanted = u16::from_be_bytes([params[0], params[1]]);
                 let found = self.features.iter().position(|f| *f == wanted);
                 reply[4] = found.map_or(0, |i| i as u8 + 1);
+                return reply;
+            }
+            if self.busy > 0 {
+                self.busy -= 1;
+                reply[..6].copy_from_slice(&[LONG, 0xFF, 0xFF, index, msg[3], 8]);
                 return reply;
             }
             let feature = self.features[index as usize - 1];
@@ -769,6 +811,7 @@ mod tests {
                 (feature::NAME, 1, vec![], name),
                 (feature::NAME, 2, vec![], vec![3]),
             ],
+            busy: 0,
         }
     }
 
@@ -842,6 +885,14 @@ mod tests {
         assert!(mouse.get(Setting::Dpi).is_err());
         assert!(mouse.battery().is_none());
         assert!(!mouse.supports(Setting::Sidetone));
+    }
+
+    #[test]
+    fn busy_devices_are_asked_again() {
+        let mut fake = fake_mouse();
+        fake.busy = 3;
+        let (mouse, _) = fake.open();
+        assert_eq!(mouse.name, "FAKE MOUSE");
     }
 
     #[test]
