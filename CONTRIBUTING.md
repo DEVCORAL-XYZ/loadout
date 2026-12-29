@@ -38,6 +38,19 @@ None of the tests need any hardware. They use a pretend mouse and headset from
 | `src/ui.rs` | Connects the window to everything else |
 | `ui/` | The window itself, in [Slint](https://slint.dev) |
 
+## Making a release
+
+1. Set the version in `Cargo.toml` and `packaging/arch/PKGBUILD`, and run
+   `cargo check` so `Cargo.lock` follows.
+2. Move what's under "Not released yet" in `CHANGELOG.md` to a heading for the new
+   version, and add a `<release>` to `packaging/loadout.metainfo.xml`.
+3. Try the build first: run the Release workflow by hand on GitHub, which makes the
+   downloads without publishing them.
+4. Push a tag like `v0.1.0`. GitHub builds the downloads and drafts a release.
+   Check it, then publish it.
+5. Put the source archive's checksum in the `PKGBUILD` with `updpkgsums`, and send
+   it to the AUR.
+
 ## A few rules
 
 - **Always put things back.** Whatever Loadout changes on a device has to go back to
