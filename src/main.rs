@@ -1,5 +1,6 @@
 //! Loadout: automatic per-game profiles for Logitech G gear.
 
+mod autostart;
 mod battery;
 mod config;
 mod engine;
@@ -71,16 +72,15 @@ fn run(hidden: bool) -> Result<()> {
         }
     });
 
-    // Without a tray, a hidden window could never be reopened, so closing quits instead.
-    let tray = tray::start(&app);
-    let has_tray = tray.is_some();
+    let tray = tray::start(&app, hidden);
     app.window().on_close_requested(move || {
-        if !has_tray {
+        // Without a tray there'd be nothing left to click, so closing quits instead.
+        if !tray.as_ref().is_some_and(tray::is_visible) {
             let _ = slint::quit_event_loop();
         }
         slint::CloseRequestResponse::HideWindow
     });
-    if !hidden || !has_tray {
+    if !hidden {
         app.show()?;
     }
     // Fails if the desktop goes away first, for example when logging out.

@@ -59,7 +59,8 @@ install -Dm644 packaging/loadout.desktop -t ~/.local/share/applications
 install -Dm644 media/icon/loadout.svg -t ~/.local/share/icons/hicolor/scalable/apps
 ```
 
-Then run `loadout`, or `loadout --hidden` to start it in the tray.
+Then run `loadout`. To have it start with your desktop, turn on "Start when I log
+in" in Settings.
 
 ## Good to know
 

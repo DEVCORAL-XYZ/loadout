@@ -5,7 +5,6 @@ isn't here and should be, open an issue.
 
 ## Next
 
-- **Start on login.** One switch, instead of setting it up by hand.
 - **Proper packages.** Ready-made downloads, so you don't need Rust.
 
 ## Later

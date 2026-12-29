@@ -202,6 +202,7 @@ export component App inherits Window {
     in-out property <int> selected: 0;
     in-out property <bool> auto-switch: true;
     in-out property <bool> battery-notices: true;
+    in-out property <bool> start-on-login;
     property <bool> settings-open;
     property <bool> picking;
     property <UiProfile> current: profiles[selected];
@@ -237,6 +238,7 @@ export component App inherits Window {
     callback use-now();
     callback set-auto(bool);
     callback set-battery-notices(bool);
+    callback set-start-on-login(bool);
     callback open-library();
     callback search-library(string);
     callback add-game(string);
@@ -742,13 +744,19 @@ export component App inherits Window {
 
     if root.settings-open: Dialog {
         title: "Settings";
-        panel-height: 260px;
+        panel-height: 300px;
         closed => { root.settings-open = false; }
 
         SwitchRow {
             text: "Switch profiles when a game starts";
             checked <=> root.auto-switch;
             toggled => { root.set-auto(self.checked); }
+        }
+
+        SwitchRow {
+            text: "Start when I log in";
+            checked <=> root.start-on-login;
+            toggled => { root.set-start-on-login(self.checked); }
         }
 
         SwitchRow {

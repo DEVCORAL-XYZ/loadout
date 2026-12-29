@@ -1,5 +1,6 @@
 //! Connects the window in `ui/app.slint` to the profiles and the engine.
 
+use crate::autostart;
 use crate::battery;
 use crate::config::{Config, DeviceSettings, Lighting, Profile, Target};
 use crate::engine::{GearInfo, Msg, Snapshot};
@@ -113,6 +114,7 @@ impl State {
         app.set_eq_levels(state.equalizer.clone().into());
         app.set_auto_switch(state.config.borrow().auto_switch);
         app.set_battery_notices(state.config.borrow().battery_notices);
+        app.set_start_on_login(autostart::is_on());
         app.set_profiles(state.profiles.clone().into());
         app.invoke_reset_name();
         connect_callbacks(app, &state);
@@ -417,6 +419,12 @@ fn connect_callbacks(app: &App, state: &Rc<State>) {
     on!(on_set_auto, |_app, state, on| state.set_auto(on));
     on!(on_set_battery_notices, |_app, state, on| {
         state.set_battery_notices(on);
+    });
+    on!(on_set_start_on_login, |app, _state, on| {
+        if let Err(e) = autostart::set(on) {
+            eprintln!("Could not change starting on login: {e:#}");
+        }
+        app.set_start_on_login(autostart::is_on());
     });
     on!(on_rename, |app, state, name| {
         state.edit_profile(app, |p| p.name = name.into());

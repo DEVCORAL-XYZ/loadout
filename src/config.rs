@@ -72,12 +72,16 @@ impl Default for Config {
     }
 }
 
-fn path() -> PathBuf {
+/// Where programs keep their settings, normally `~/.config`.
+pub fn folder() -> PathBuf {
     let base = std::env::var_os("XDG_CONFIG_HOME")
         .map(PathBuf::from)
         .filter(|p| p.is_absolute());
     base.unwrap_or_else(|| std::env::home_dir().unwrap_or_default().join(".config"))
-        .join("loadout/config.json")
+}
+
+fn path() -> PathBuf {
+    folder().join("loadout/config.json")
 }
 
 impl Config {
