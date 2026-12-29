@@ -369,7 +369,7 @@ fn time_asleep() -> Duration {
 
 impl Engine {
     fn run(mut self, publish: impl Fn(Snapshot)) {
-        let mut last = Snapshot::default();
+        let mut last: Option<Snapshot> = None;
         while self.handle_messages() {
             if Instant::now() >= self.next_tick {
                 self.next_tick = Instant::now() + TICK;
@@ -378,13 +378,14 @@ impl Engine {
                 self.refresh_devices();
             }
             let snapshot = self.apply_profile();
-            if snapshot != last {
+            if last.as_ref() != Some(&snapshot) {
+                let old_notice = last.and_then(|l| l.notice);
                 if let Some(notice) = &snapshot.notice
-                    && snapshot.notice != last.notice
+                    && snapshot.notice != old_notice
                 {
                     eprintln!("{notice}");
                 }
-                last = snapshot.clone();
+                last = Some(snapshot.clone());
                 publish(snapshot);
             }
         }
@@ -702,6 +703,32 @@ mod tests {
         assert_eq!(slot.original(), Original::default());
         let calls = remote.calls.lock().unwrap();
         assert_eq!(calls.last().unwrap().2[..12], PURPLE);
+    }
+
+    #[test]
+    fn the_first_look_is_always_reported() {
+        // Without this the window keeps saying it's looking when there's nothing.
+        let (events, inbox) = channel();
+        let engine = Engine {
+            config: Config::default(),
+            save_error: None,
+            inbox,
+            events: events.clone(),
+            slots: vec![],
+            closed: HashMap::new(),
+            processes: vec![],
+            next_tick: Instant::now() + TICK, // so it finds no real devices
+            next_battery: Instant::now() + BATTERY_EVERY,
+            time_asleep: time_asleep(),
+            battery_watch: battery::Watch::default(),
+            originals: Originals::new(),
+        };
+        let (reports, seen) = channel();
+        events.send(Msg::Changed("/fake".into())).unwrap(); // wakes it up
+        let running = std::thread::spawn(move || engine.run(move |s| drop(reports.send(s))));
+        assert!(seen.recv_timeout(Duration::from_secs(5)).is_ok());
+        events.send(Msg::Quit).unwrap();
+        running.join().unwrap();
     }
 
     #[test]
