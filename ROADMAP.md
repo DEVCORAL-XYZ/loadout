@@ -9,7 +9,6 @@ isn't here and should be, open an issue.
   Mice can report every button (feature `8110`), but stopping a button's normal
   job seems to need host mode and a changed button map. Getting that wrong can
   leave a mouse without its clicks, so it needs careful testing by hand first.
-- **An AppImage.**
 
 ## Later
 
