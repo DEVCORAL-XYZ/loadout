@@ -36,14 +36,15 @@ It's early days. I've got a G502 HERO, a G915 TKL and a PRO X Wireless, so those
 are what it's been tested on.
 
 I've also gone through the [device reports](https://github.com/pwr-Solaar/Solaar/tree/master/docs/devices)
-that Solaar's users have sent in. Going by those, this gear talks the same way and
-should work, but nobody has tried it yet:
+that Solaar's users have sent in, and at how HeadsetControl talks to headsets. Going
+by those, this gear works the same way and should be fine, but nobody has tried it
+with Loadout yet:
 
 | | Should work |
 | --- | --- |
 | Mice | G Pro Wireless, PRO X Wireless, PRO X 2, G304, G305, G502 (all of them), G604, G703, G903 |
 | Keyboards | G213, G515 TKL, G815, G915 |
-| Headsets | G535, G733, G933, G935 |
+| Headsets | G535, G633, G635, G733, G933, G935 |
 
 Each one only shows the settings it has. The G613 has no lights to change, so all
 you'd get is its battery. The G600 and the PRO X 2 headset talk differently and
