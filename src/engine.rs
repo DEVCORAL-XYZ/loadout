@@ -5,6 +5,7 @@ use crate::config::{Config, Lighting, Target};
 use crate::games::{self, Process};
 use crate::hidpp::{self, Battery, Device, EqualizerInfo, Kind, Setting};
 use crate::mic::OpenMic;
+use crate::originals::{self, Original, Originals};
 use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::PathBuf;
@@ -94,7 +95,8 @@ struct Slot {
 }
 
 impl Slot {
-    fn new(dev: Device) -> Self {
+    /// `original` is what an earlier run changed and never got to put back.
+    fn new(dev: Device, original: Original) -> Self {
         let mut slot = Slot {
             dev,
             online: false,
@@ -102,8 +104,12 @@ impl Slot {
             polling_hz: None,
             values: BTreeMap::new(),
             equalizer: None,
-            changed: BTreeMap::new(),
-            changed_equalizer: None,
+            changed: original
+                .values
+                .into_iter()
+                .map(|(setting, value)| (setting, Override::new(value)))
+                .collect(),
+            changed_equalizer: original.equalizer.map(Override::new),
             lighting: None,
             lighting_lost: false,
             mic: None,
@@ -250,6 +256,17 @@ impl Slot {
         Ok(())
     }
 
+    fn original(&self) -> Original {
+        Original {
+            values: self
+                .changed
+                .iter()
+                .map(|(setting, change)| (*setting, change.original))
+                .collect(),
+            equalizer: self.changed_equalizer.as_ref().map(|c| c.original.clone()),
+        }
+    }
+
     fn info(&self) -> GearInfo {
         GearInfo {
             full_name: self.dev.name.clone(),
@@ -286,6 +303,7 @@ pub fn start(
         next_tick: Instant::now(),
         next_battery: Instant::now() + BATTERY_EVERY,
         battery_watch: battery::Watch::default(),
+        originals: originals::load(),
     };
     (tx, std::thread::spawn(move || engine.run(publish)))
 }
@@ -308,6 +326,7 @@ struct Engine {
     next_tick: Instant,
     next_battery: Instant,
     battery_watch: battery::Watch,
+    originals: Originals,
 }
 
 impl Engine {
@@ -334,6 +353,7 @@ impl Engine {
         for slot in &mut self.slots {
             slot.restore();
         }
+        self.save_originals();
     }
 
     /// Waits for messages until the next tick. Returns false when it is time to quit.
@@ -393,7 +413,9 @@ impl Engine {
                     std::thread::spawn(move || {
                         watch(&|| events.send(Msg::Changed(path.clone())).is_ok());
                     });
-                    self.slots.push(Slot::new(dev));
+                    let original = self.originals.get(&dev.name).cloned();
+                    self.slots
+                        .push(Slot::new(dev, original.unwrap_or_default()));
                 }
                 Err(e) => {
                     let closed = Closed {
@@ -429,8 +451,28 @@ impl Engine {
     }
 
     /// Brings every device in line with the active profile and reports the result.
+    /// Unplugged devices stay on the list until they're back.
+    fn save_originals(&mut self) {
+        let mut originals = self.originals.clone();
+        for slot in &self.slots {
+            let original = slot.original();
+            if original == Original::default() {
+                originals.remove(&slot.dev.name);
+            } else {
+                originals.insert(slot.dev.name.clone(), original);
+            }
+        }
+        if originals != self.originals {
+            if let Err(e) = originals::save(&originals) {
+                eprintln!("Could not remember your device settings: {e:#}");
+            }
+            self.originals = originals;
+        }
+    }
+
     fn apply_profile(&mut self) -> Snapshot {
         let (active, game) = self.config.active(&self.processes);
+        let game = game.map(|g| g.name.clone());
         let mut notice = self.save_error.clone();
         for slot in &mut self.slots {
             let target = self.config.target(active, &slot.dev.name);
@@ -446,10 +488,11 @@ impl Engine {
                 notice = Some(format!("{name} can't play your voice back: {e:#}"));
             }
         }
+        self.save_originals();
         Snapshot {
             gear: self.slots.iter().map(Slot::info).collect(),
             active,
-            game: game.map(|g| g.name.clone()),
+            game,
             notice,
             locked: self.closed.values().any(|c| c.permission_denied),
         }
@@ -505,7 +548,7 @@ mod tests {
     #[test]
     fn changes_are_sent_once_and_put_back() {
         let (dev, remote) = full_mouse().open();
-        let mut slot = Slot::new(dev);
+        let mut slot = Slot::new(dev, Original::default());
         assert!(slot.online);
         let mut target = wants(&[(Setting::Dpi, 800)]);
         target.lighting = Some(RED);
@@ -527,7 +570,7 @@ mod tests {
     #[test]
     fn everything_is_sent_again_after_sleeping() {
         let (dev, remote) = full_mouse().open();
-        let mut slot = Slot::new(dev);
+        let mut slot = Slot::new(dev, Original::default());
         let mut target = wants(&[(Setting::Dpi, 800)]);
         target.lighting = Some(RED);
         slot.apply(&target).unwrap();
@@ -547,7 +590,7 @@ mod tests {
     #[test]
     fn a_sleeping_device_is_put_back_when_it_wakes() {
         let (dev, remote) = full_mouse().open();
-        let mut slot = Slot::new(dev);
+        let mut slot = Slot::new(dev, Original::default());
         slot.apply(&wants(&[(Setting::Dpi, 800)])).unwrap();
         remote.awake.store(false, Relaxed);
         assert!(slot.apply(&Target::default()).is_err());
@@ -562,11 +605,28 @@ mod tests {
     }
 
     #[test]
+    fn changes_from_a_crashed_run_are_put_back() {
+        let (dev, _) = full_headset().open();
+        let original = Original {
+            values: [(Setting::Sidetone, 45)].into(),
+            equalizer: Some(vec![1; 5]),
+        };
+        let mut slot = Slot::new(dev, original.clone());
+        // The profile wanting something else must not lose the original.
+        slot.apply(&wants(&[(Setting::Sidetone, 90)])).unwrap();
+        assert_eq!(slot.original().values, original.values);
+        assert_eq!(slot.dev.equalizer(5).unwrap(), [1; 5]);
+        slot.restore();
+        assert_eq!(slot.dev.get(Setting::Sidetone).unwrap(), 45);
+        assert_eq!(slot.original(), Original::default());
+    }
+
+    #[test]
     fn a_refused_setting_does_not_stop_the_rest() {
         let mut fake = full_mouse();
         fake.memory.clear();
         let (dev, remote) = fake.open();
-        let mut slot = Slot::new(dev);
+        let mut slot = Slot::new(dev, Original::default());
         let mut target = wants(&[(Setting::Dpi, 800)]);
         target.lighting = Some(RED);
         assert!(slot.apply(&target).is_err());
@@ -577,7 +637,7 @@ mod tests {
     #[test]
     fn headset_sound_is_put_back() {
         let (dev, _) = full_headset().open();
-        let mut slot = Slot::new(dev);
+        let mut slot = Slot::new(dev, Original::default());
         let mut target = wants(&[(Setting::Sidetone, 80), (Setting::AutoOff, 30)]);
         target.equalizer = Some(vec![3, 2, 0, -1, -2]);
         slot.apply(&target).unwrap();

@@ -8,6 +8,7 @@ mod engine;
 mod games;
 mod hidpp;
 mod mic;
+mod originals;
 mod tray;
 mod ui;
 
