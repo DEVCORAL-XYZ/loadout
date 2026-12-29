@@ -705,6 +705,27 @@ mod tests {
     }
 
     #[test]
+    fn junk_replies_do_not_crash() {
+        let try_seed = |seed| {
+            let mut fake = full_mouse();
+            fake.junk = Some(seed);
+            let Ok(dev) = fake.try_open().0 else {
+                return;
+            };
+            let mut slot = Slot::new(dev, Original::default());
+            let mut target = wants(&Setting::ALL.map(|s| (s, 1000)));
+            target.lighting = Some(RED);
+            target.equalizer = Some(vec![5; 10]);
+            let _ = slot.apply(&target);
+            slot.info();
+            slot.restore();
+        };
+        std::thread::scope(|scope| {
+            (0..100).for_each(|seed| drop(scope.spawn(move || try_seed(seed))));
+        });
+    }
+
+    #[test]
     fn a_refused_setting_does_not_stop_the_rest() {
         let mut fake = full_mouse();
         fake.memory.clear();

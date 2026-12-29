@@ -18,6 +18,8 @@ pub struct FakeDevice {
     pub memory: Vec<(u16, u8, u8, usize)>,
     /// Says it's busy this many times first.
     pub busy: usize,
+    /// Fills every reply with junk, starting from this number.
+    pub junk: Option<u32>,
 }
 
 /// Feature, function and parameters.
@@ -43,7 +45,15 @@ impl Remote {
 }
 
 impl FakeDevice {
-    pub fn open(mut self) -> (Device, Remote) {
+    pub fn open(self) -> (Device, Remote) {
+        let (device, remote) = self.try_open();
+        (device.unwrap(), remote)
+    }
+
+    pub fn try_open(mut self) -> (anyhow::Result<Device>, Remote) {
+        if self.junk.is_some() {
+            self.features = feature::ALL.into();
+        }
         // Datagrams keep reports apart, as hidraw does.
         let (ours, theirs) = UnixDatagram::pair().unwrap();
         ours.set_nonblocking(true).unwrap();
@@ -64,7 +74,7 @@ impl FakeDevice {
             }
         });
         let file = File::from(OwnedFd::from(ours));
-        (Device::from_file(Path::new("/fake"), file).unwrap(), remote)
+        (Device::from_file(Path::new("/fake"), file), remote)
     }
 
     fn answer(&mut self, msg: &[u8], remote: &Remote) -> [u8; LONG_LEN] {
@@ -80,6 +90,13 @@ impl FakeDevice {
         if self.busy > 0 {
             self.busy -= 1;
             reply[..6].copy_from_slice(&[LONG, 0xFF, 0xFF, index, msg[3], 8]);
+            return reply;
+        }
+        if let Some(seed) = &mut self.junk {
+            for byte in &mut reply[4..] {
+                *seed = seed.wrapping_mul(1_103_515_245).wrapping_add(12_345);
+                *byte = (*seed >> 16) as u8;
+            }
             return reply;
         }
         let feature = self.features[index as usize - 1];
@@ -121,6 +138,7 @@ fn named(name: &[u8], kind: u8) -> FakeDevice {
         ],
         memory: vec![],
         busy: 0,
+        junk: None,
     }
 }
 

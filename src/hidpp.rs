@@ -25,6 +25,8 @@ const LONG: u8 = 0x11;
 const LONG_LEN: usize = 20;
 /// Tags our requests so replies to other HID++ programs are ignored.
 const SOFTWARE_ID: u8 = 0x0B;
+/// How long a keyboard may take to let go of its lighting.
+const HANDOVER: Duration = Duration::from_millis(if cfg!(test) { 0 } else { 100 });
 const TIMEOUT: Duration = Duration::from_millis(if cfg!(test) { 60 } else { 600 });
 
 /// HID++ feature IDs. Each feature has numbered functions, which are the second
@@ -717,7 +719,7 @@ impl Device {
         // The G915 takes control back if an effect was set moments ago, so check.
         for _ in 0..5 {
             self.call(feature::RGB_EFFECTS, 5, &[1, 0, 0])?;
-            std::thread::sleep(Duration::from_millis(100));
+            std::thread::sleep(HANDOVER);
             if self.call(feature::RGB_EFFECTS, 5, &[0])?[1] == 0 {
                 return Ok(());
             }
