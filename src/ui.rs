@@ -7,11 +7,12 @@ use crate::config::{Config, DeviceSettings, Lighting, Profile, Target};
 use crate::engine::{GearInfo, Msg, Snapshot};
 use crate::games::{self, Game};
 use crate::hidpp::{Effect, Kind, Setting};
+use crate::remote;
 use slint::{Color, ComponentHandle, Model, ModelRc, SharedString, VecModel, Weak};
 use std::cell::{OnceCell, RefCell};
 use std::collections::BTreeMap;
 use std::rc::Rc;
-use std::sync::mpsc::Sender;
+use std::sync::mpsc::{Sender, channel};
 
 slint::include_modules!();
 
@@ -70,6 +71,21 @@ pub fn publisher(app: &App) -> impl Fn(Snapshot) + Send + 'static {
             });
         });
     }
+}
+
+/// Runs a command from another `loadout`, and waits for how it went.
+pub fn handle_request(window: &Weak<App>, request: String) -> remote::Answer {
+    let (tx, rx) = channel();
+    let sent = window.upgrade_in_event_loop(move |app| {
+        STATE.with(|state| {
+            if let Some(state) = state.get() {
+                let _ = tx.send(state.handle_request(&app, &request));
+            }
+        });
+    });
+    let gone = "Loadout is closing";
+    sent.map_err(|_| gone)?;
+    rx.recv().map_err(|_| gone)?
 }
 
 /// Asks for the password without holding up the window, then tries the devices again.
@@ -249,6 +265,38 @@ impl State {
             }
         }
         self.send_config();
+    }
+
+    fn handle_request(&self, app: &App, request: &str) -> remote::Answer {
+        match request.split_once(' ').unwrap_or((request, "")) {
+            ("show", _) => {
+                app.show().map_err(|e| e.to_string())?;
+                Ok("Loadout is open".into())
+            }
+            ("profiles", _) => {
+                let active = app.get_active() as usize;
+                let config = self.config.borrow();
+                let lines = config.profiles.iter().enumerate().map(|(i, p)| {
+                    let mark = if i == active { '*' } else { ' ' };
+                    format!("{mark} {}", p.name)
+                });
+                Ok(lines.collect::<Vec<_>>().join("\n"))
+            }
+            ("use", name) => {
+                let mut config = self.config.borrow_mut();
+                let wanted = name.trim().to_lowercase();
+                let mut names = config.profiles.iter().map(|p| p.name.trim().to_lowercase());
+                let found = names.position(|n| n == wanted);
+                drop(names);
+                let index = found.ok_or(format!("there is no profile called \"{name}\""))?;
+                config.manual = index;
+                let used = format!("Using {}", config.profiles[index].name);
+                drop(config);
+                self.send_config();
+                Ok(used)
+            }
+            _ => Err("this Loadout doesn't know that command. Try restarting it".into()),
+        }
     }
 
     fn use_now(&self, app: &App) {
@@ -883,6 +931,18 @@ mod tests {
         assert_eq!(window.profile().games, [Game::from_program("quake")]);
         window.press("Remove");
         assert!(window.profile().games.is_empty());
+    }
+
+    #[test]
+    fn commands_switch_profiles() {
+        let window = Window::open();
+        let ask = |request| window.state.handle_request(&window.app, request);
+        assert_eq!(ask("profiles").unwrap(), "* Desktop\n  New profile");
+        assert_eq!(ask("use new PROFILE").unwrap(), "Using New profile");
+        assert_eq!(window.state.config.borrow().manual, 1);
+        assert!(ask("use nothing").is_err());
+        assert!(ask("dance").is_err());
+        assert_eq!(window.state.config.borrow().manual, 1);
     }
 
     #[test]

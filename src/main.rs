@@ -9,24 +9,26 @@ mod games;
 mod hidpp;
 mod mic;
 mod originals;
+mod remote;
 mod tray;
 mod ui;
 
-use anyhow::Result;
+use anyhow::{Result, anyhow, bail};
 use config::Config;
 use engine::Msg;
 use hidpp::{Device, Setting};
 use slint::ComponentHandle;
-use std::os::unix::net::{UnixListener, UnixStream};
-use std::path::PathBuf;
+use std::io::ErrorKind;
 use ui::App;
 
 const USAGE: &str = "\
 Usage: loadout [OPTION]
 
-  --hidden   start in the system tray
-  devices    list connected devices
-  --version  print the version";
+  --hidden     start in the system tray
+  profiles     list your profiles
+  use PROFILE  use a profile, like \"Use now\" does
+  devices      list connected devices
+  --version    print the version";
 
 fn main() -> Result<()> {
     match std::env::args().nth(1).as_deref() {
@@ -40,10 +42,27 @@ fn main() -> Result<()> {
             println!("loadout {}", env!("CARGO_PKG_VERSION"));
             Ok(())
         }
-        Some(_) => {
+        Some("profiles") => ask("profiles"),
+        Some("use") => {
+            let name: Vec<String> = std::env::args().skip(2).collect();
+            ask(&format!("use {}", name.join(" ")))
+        }
+        Some("--help" | "-h") => {
             println!("{USAGE}");
             Ok(())
         }
+        Some(other) => bail!("there is no option \"{other}\"\n\n{USAGE}"),
+    }
+}
+
+/// Passes a command on to the Loadout that's running.
+fn ask(request: &str) -> Result<()> {
+    match remote::send(request).map_err(|_| anyhow!("Loadout isn't running"))? {
+        Ok(text) => {
+            println!("{text}");
+            Ok(())
+        }
+        Err(problem) => bail!(problem),
     }
 }
 
@@ -51,14 +70,13 @@ fn run(hidden: bool) -> Result<()> {
     quit_cleanly_on_signals();
 
     // One copy at a time: a second launch just brings up the first one's window.
-    let socket = std::env::var_os("XDG_RUNTIME_DIR")
-        .map_or_else(std::env::temp_dir, PathBuf::from)
-        .join("loadout.sock");
-    if UnixStream::connect(&socket).is_ok() {
-        return Ok(());
+    let request = if hidden { "profiles" } else { "show" };
+    match remote::send(request) {
+        // Nobody there, or only the leftovers of a crash.
+        Err(e) if matches!(e.kind(), ErrorKind::NotFound | ErrorKind::ConnectionRefused) => {}
+        _ => return Ok(()),
     }
-    let _ = std::fs::remove_file(&socket); // left over from a crash
-    let listener = UnixListener::bind(&socket)?;
+    let listener = remote::listen()?;
 
     let (config, warning) = Config::load()?;
     let app = App::new()?;
@@ -67,13 +85,7 @@ fn run(hidden: bool) -> Result<()> {
     let (engine, engine_thread) = engine::start(config, warning, ui::publisher(&app));
     state.connect_engine(engine.clone());
 
-    let window = app.as_weak();
-    std::thread::spawn(move || {
-        for _ in listener.incoming() {
-            ui::show_window(&window);
-        }
-    });
-
+    remote::serve(listener, app.as_weak());
     let tray = tray::start(&app, hidden);
     app.window().on_close_requested(move || {
         // Without a tray there'd be nothing left to click, so closing quits instead.
@@ -90,7 +102,7 @@ fn run(hidden: bool) -> Result<()> {
 
     let _ = engine.send(Msg::Quit);
     let _ = engine_thread.join(); // puts devices back how it found them
-    let _ = std::fs::remove_file(socket);
+    remote::stop_listening();
     Ok(result?)
 }
 

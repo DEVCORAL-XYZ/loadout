@@ -59,6 +59,16 @@ Then open Loadout from your app menu. To have it start with your desktop, turn o
 "Start when I log in" in Settings. To take it out again, run
 `sudo packaging/install.sh --remove`.
 
+## Switching from a hotkey
+
+You can change profile without opening the window, which is handy for a keyboard
+shortcut or a Stream Deck:
+
+```sh
+loadout profiles     # lists them, with a * by the one in use
+loadout use Xonotic
+```
+
 ## Good to know
 
 - **Your mic will show as in use** if you turn on "Hear headset mic". The PRO X
