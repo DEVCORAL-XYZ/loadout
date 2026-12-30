@@ -91,6 +91,11 @@ pub struct Config {
     pub battery_notices: bool,
     /// Blend from one colour to the next when the profile changes.
     pub fade: bool,
+    /// Ask GitHub about new versions.
+    pub updates: bool,
+    /// The newest version there's been a notice about.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub known_version: String,
     /// Width and height of the window when it was last closed.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub window: Option<(f32, f32)>,
@@ -116,6 +121,8 @@ impl Default for Config {
             auto_switch: true,
             battery_notices: true,
             fade: true,
+            updates: false,
+            known_version: String::new(),
             window: None,
             profiles: vec![desktop],
             manual: 0,

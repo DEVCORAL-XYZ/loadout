@@ -8,6 +8,7 @@ use crate::config::{Commands, Config, DeviceSettings, Lighting, Profile, Target}
 use crate::engine::{GearInfo, Msg, Snapshot};
 use crate::games::{self, Game};
 use crate::hidpp::{Effect, Kind, Setting};
+use crate::notification;
 use crate::remote;
 use crate::tray::{self, Tray};
 use ksni::blocking::Handle;
@@ -83,6 +84,20 @@ pub fn publisher(app: &App) -> impl Fn(Snapshot) + Send + 'static {
     }
 }
 
+/// A callback for `updates` that shows what it found.
+pub fn update_teller(app: &App) -> impl Fn(anyhow::Result<Option<String>>) + Send + 'static {
+    let window = app.as_weak();
+    move |found| {
+        let _ = window.upgrade_in_event_loop(move |app| {
+            STATE.with(|state| {
+                if let Some(state) = state.get() {
+                    state.show_update(&app, found);
+                }
+            });
+        });
+    }
+}
+
 /// Like "Use now", for the profile at this place in the list.
 pub fn use_profile(window: &Weak<App>, index: usize) {
     let _ = window.upgrade_in_event_loop(move |_| {
@@ -152,6 +167,8 @@ pub struct State {
     /// What's typed in the game picker.
     search: RefCell<String>,
     engine: OnceCell<Sender<Msg>>,
+    /// Told whether to look for new versions.
+    updates: OnceCell<Sender<bool>>,
     tray: OnceCell<Handle<Tray>>,
     /// What the tray was last told.
     tray_status: RefCell<tray::Status>,
@@ -171,6 +188,7 @@ impl State {
             deleted: RefCell::default(),
             search: RefCell::default(),
             engine: OnceCell::new(),
+            updates: OnceCell::new(),
             tray: OnceCell::new(),
             tray_status: RefCell::default(),
             active: RefCell::default(),
@@ -185,6 +203,7 @@ impl State {
         app.set_auto_switch(state.config.borrow().auto_switch);
         app.set_battery_notices(state.config.borrow().battery_notices);
         app.set_fade(state.config.borrow().fade);
+        app.set_updates(state.config.borrow().updates);
         app.set_start_on_login(autostart::is_on());
         app.set_profiles(state.profiles.clone().into());
         app.invoke_reset_name();
@@ -196,6 +215,11 @@ impl State {
 
     pub fn connect_engine(&self, engine: Sender<Msg>) {
         let _ = self.engine.set(engine);
+    }
+
+    pub fn connect_updates(&self, updates: Sender<bool>) {
+        let _ = updates.send(self.config.borrow().updates);
+        let _ = self.updates.set(updates);
     }
 
     pub fn connect_tray(&self, tray: Handle<Tray>) {
@@ -439,6 +463,39 @@ impl State {
     fn set_fade(&self, on: bool) {
         self.config.borrow_mut().fade = on;
         self.send_config();
+    }
+
+    fn set_updates(&self, app: &App, on: bool) {
+        self.config.borrow_mut().updates = on;
+        self.send_config();
+        app.set_update_error("".into());
+        app.set_new_version("".into());
+        if let Some(updates) = self.updates.get() {
+            let _ = updates.send(on);
+        }
+    }
+
+    fn show_update(&self, app: &App, found: anyhow::Result<Option<String>>) {
+        if !self.config.borrow().updates {
+            return; // turned off in the meantime
+        }
+        let problem = found
+            .as_ref()
+            .err()
+            .map(|e| format!("Couldn't look: {e:#}."));
+        app.set_update_error(problem.unwrap_or_default().into());
+        let Ok(Some(version)) = found else {
+            return;
+        };
+        app.set_new_version(version.as_str().into());
+        if self.config.borrow().known_version != version {
+            self.config.borrow_mut().known_version = version.clone();
+            self.send_config();
+            std::thread::spawn(move || {
+                let title = format!("Loadout {version} is out");
+                notification::show(&title, "Open Settings in Loadout to get it.", "loadout");
+            });
+        }
     }
 
     fn copy_report(&self, app: &App) {
@@ -721,6 +778,7 @@ fn connect_callbacks(app: &App, state: &Rc<State>) {
         state.set_battery_notices(on);
     });
     on!(on_set_fade, |_app, state, on| state.set_fade(on));
+    on!(on_set_updates, |app, state, on| state.set_updates(app, on));
     on!(on_make_report, |app, state| state.copy_report(app));
     on!(on_ask_for_access, |app, state| {
         ask_for_access(app, state.engine.get().cloned());

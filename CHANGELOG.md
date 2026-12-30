@@ -1,5 +1,10 @@
 # What's changed
 
+## Not released yet
+
+- Loadout can tell you when there's a new version. It's off until you turn it on in
+  Settings, then it asks GitHub once a day and mentions each version once
+
 ## 0.4.0, 30 December 2026
 
 - Run a command when a game starts, and another when it closes. Press Commands on a

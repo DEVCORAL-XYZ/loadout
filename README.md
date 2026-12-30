@@ -28,6 +28,7 @@ goes back to how it was.
 - Lets each device have its own settings, like keyboard brightness, or the
   equaliser, sidetone and auto-off on a headset
 - Shows DPI and battery live, plus firmware versions
+- Tells you when there's a new version, if you ask it to
 - Tells you once when a battery is running low, and never nags
 - Copies profiles, and turns them into text you can send to a friend
 - Sits in the system tray, where you can switch profile and see your batteries
@@ -123,6 +124,8 @@ In bash, zsh and fish, Tab fills in the names for you.
   only plays your voice back while something is using its mic, so Loadout holds it
   open and throws the audio away. Nothing is recorded. It needs `pw-dump` and
   `pw-record` from PipeWire.
+- **It only goes online if you ask it to.** "Ask GitHub about new versions" in
+  Settings is off at first. It needs `curl`, and sends nothing about you.
 - **Shared profiles can't run anything.** Commands are left out when you share a
   profile, and ignored in any you import.
 - **You can see the polling rate but not change it.** The G502 refuses unless you

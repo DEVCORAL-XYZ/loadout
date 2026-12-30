@@ -9,7 +9,8 @@ license=(GPL-3.0-or-later OFL-1.1)
 depends=(fontconfig libgcc glibc hicolor-icon-theme libglvnd libx11 libxcursor
     libxi libxkbcommon libxkbcommon-x11 wayland)
 makedepends=(cargo)
-optdepends=('pipewire: hear your own voice on headsets like the PRO X'
+optdepends=('curl: look for new versions'
+    'pipewire: hear your own voice on headsets like the PRO X'
     'polkit: allow access to devices from inside the app')
 source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
 sha256sums=('869184f5f60d6324a67578eec995093beb37654c570171a792baa0d745ad7c7b')

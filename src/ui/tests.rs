@@ -335,18 +335,20 @@ fn settings_can_be_switched() {
     window.press("Switch profiles when a game starts");
     window.press("Tell me when a battery is low");
     window.press("Fade from one colour to the next");
+    window.press("Ask GitHub about new versions once a day");
     let config = window.state.config.borrow();
     assert!(!config.auto_switch);
     assert!(!config.battery_notices);
     assert!(!config.fade);
+    assert!(config.updates);
 }
 
 #[test]
 fn tab_stays_inside_an_open_dialog() {
     let window = Window::open();
     window.press("Settings");
-    for _ in 0..8 {
-        window.key(Key::Tab); // six controls, round the end, and back to the first
+    for _ in 0..9 {
+        window.key(Key::Tab); // seven controls, round the end, and back to the first
     }
     window.key(Key::Return);
     assert_eq!(window.app.get_selected(), 1);
@@ -420,4 +422,25 @@ fn a_profile_can_run_commands() {
     window.write("When the game starts", "nope");
     window.press("Cancel");
     assert_eq!(window.profile().commands.start, "obs");
+}
+
+#[test]
+fn new_versions_are_only_mentioned_when_asked() {
+    let window = Window::open();
+    // Known already, so the test shows no real notification.
+    window.state.config.borrow_mut().known_version = "9.0.0".into();
+    let find = || {
+        let newer = Ok(Some("9.0.0".to_string()));
+        window.state.show_update(&window.app, newer);
+        mock_elapsed_time(Duration::from_millis(1));
+    };
+    window.press("Settings");
+    find();
+    assert!(window.find("Get it").is_none());
+    window.press("Ask GitHub about new versions once a day");
+    find();
+    assert!(window.find("Get it").is_some());
+    let offline = Err(anyhow::anyhow!("no network"));
+    window.state.show_update(&window.app, offline);
+    assert_eq!(window.app.get_update_error(), "Couldn't look: no network.");
 }

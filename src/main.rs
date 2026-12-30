@@ -15,6 +15,7 @@ mod remote;
 mod report;
 mod tray;
 mod ui;
+mod updates;
 
 use anyhow::{Result, anyhow, bail};
 use config::Config;
@@ -105,6 +106,8 @@ fn run(hidden: bool) -> Result<()> {
     let state = ui::State::attach(&app, config.clone());
     let (engine, engine_thread) = engine::start(config, warning, ui::publisher(&app));
     state.connect_engine(engine.clone());
+
+    state.connect_updates(updates::start(ui::update_teller(&app)));
 
     remote::serve(listener, app.as_weak());
     let tray = tray::start(&app, hidden);

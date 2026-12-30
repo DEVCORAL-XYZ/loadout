@@ -245,6 +245,9 @@ export component App inherits Window {
     in-out property <bool> auto-switch: true;
     in-out property <bool> battery-notices: true;
     in-out property <bool> fade: true;
+    in-out property <bool> updates;
+    in property <string> new-version; // empty when this is the newest
+    in property <string> update-error;
     in-out property <bool> start-on-login;
     in property <string> version;
     // What the gear can do, for a bug report. Empty until someone asks.
@@ -293,6 +296,7 @@ export component App inherits Window {
     callback set-auto(bool);
     callback set-battery-notices(bool);
     callback set-fade(bool);
+    callback set-updates(bool);
     callback set-start-on-login(bool);
     callback ask-for-access();
     callback make-report();
@@ -1137,7 +1141,7 @@ export component App inherits Window {
 
     if root.settings-open: Dialog {
         title: "Settings";
-        panel-height: 430px;
+        panel-height: 476px;
         closed => { root.settings-open = false; }
         init => { root.report = ""; }
 
@@ -1163,6 +1167,12 @@ export component App inherits Window {
             text: "Tell me when a battery is low";
             checked <=> root.battery-notices;
             toggled => { root.set-battery-notices(self.checked); }
+        }
+
+        SwitchRow {
+            text: "Ask GitHub about new versions once a day";
+            checked <=> root.updates;
+            toggled => { root.set-updates(self.checked); }
         }
 
         VerticalLayout {
@@ -1200,11 +1210,23 @@ export component App inherits Window {
         }
 
         HorizontalLayout {
+            spacing: 10px;
+
             Text {
-                text: "Loadout " + root.version;
-                color: Theme.text-dim;
+                text: root.update-error != "" ? root.update-error
+                    : root.new-version != "" ? "Loadout " + root.new-version + " is out. You have " + root.version + "."
+                    : "Loadout " + root.version;
+                color: root.update-error != "" ? #ffb86b : root.new-version != "" ? Theme.text : Theme.text-dim;
                 vertical-alignment: center;
                 horizontal-stretch: 1;
+                overflow: elide;
+            }
+
+            if root.new-version != "": Button {
+                text: "Get it";
+                primary: true;
+                accent: root.base;
+                clicked => { Platform.open-url("https://github.com/DEVCORAL-XYZ/loadout/releases/latest"); }
             }
 
             Button {
