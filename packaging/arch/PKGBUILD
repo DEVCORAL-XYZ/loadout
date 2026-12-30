@@ -12,7 +12,7 @@ makedepends=(cargo)
 optdepends=('pipewire: hear your own voice on headsets like the PRO X'
     'polkit: allow access to devices from inside the app')
 source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
-sha256sums=('a0b871530e217a4abe003109796ccc0854a88dfe0e804b5eaa219066e2c51424')
+sha256sums=('869184f5f60d6324a67578eec995093beb37654c570171a792baa0d745ad7c7b')
 options=(!lto) # Cargo does its own
 
 prepare() {
