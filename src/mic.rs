@@ -1,10 +1,13 @@
 //! Some headsets, like the PRO X Wireless, only play your voice back while a
-//! program is using their mic. This keeps the mic open and discards the audio.
+//! program is using their mic. This keeps the mic open and discards the audio. It
+//! also notices when the mic you're using is muted.
 
 use anyhow::{Context, Result, ensure};
 use serde_json::Value;
 use std::os::unix::process::CommandExt;
 use std::process::{Child, Command, Stdio};
+use std::sync::mpsc::{RecvTimeoutError, Sender, channel};
+use std::time::Duration;
 
 /// Never fall back to another mic if the headset goes away.
 const STREAM_PROPERTIES: &str = r#"{
@@ -54,6 +57,53 @@ impl Drop for OpenMic {
     }
 }
 
+/// Send it whether to look. `tell` hears whether the mic is muted, whenever that
+/// changes.
+pub fn watch_mute(tell: impl Fn(Result<bool>) + Send + 'static) -> Sender<bool> {
+    const EVERY: Duration = Duration::from_millis(500);
+    let (tx, wanted) = channel();
+    std::thread::spawn(move || {
+        let mut on = false;
+        let mut last = Some(false);
+        loop {
+            let change = if on {
+                wanted.recv_timeout(EVERY)
+            } else {
+                wanted.recv().map_err(|_| RecvTimeoutError::Disconnected)
+            };
+            match change {
+                Ok(new) => on = new,
+                Err(RecvTimeoutError::Timeout) => {}
+                Err(RecvTimeoutError::Disconnected) => return,
+            }
+            let muted = if on { is_muted() } else { Ok(false) };
+            let now = muted.as_ref().ok().copied();
+            if now != last {
+                last = now;
+                tell(muted);
+            }
+        }
+    });
+    tx
+}
+
+/// About the mic picked in the desktop's sound settings.
+fn is_muted() -> Result<bool> {
+    let output = Command::new("wpctl")
+        .args(["get-volume", "@DEFAULT_AUDIO_SOURCE@"])
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .output()
+        .context("WirePlumber's wpctl isn't installed")?;
+    // Also when there's no mic at all, and then there's nothing to say.
+    Ok(says_muted(&String::from_utf8_lossy(&output.stdout)))
+}
+
+/// "Volume: 0.40 [MUTED]"
+fn says_muted(answer: &str) -> bool {
+    answer.contains("[MUTED]")
+}
+
 /// Name of the audio source that belongs to a Logitech USB product.
 fn find_mic(dump: &Value, product: u16) -> Option<String> {
     let props = |o: &Value| o["info"]["props"].clone();
@@ -76,6 +126,13 @@ fn find_mic(dump: &Value, product: u16) -> Option<String> {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn a_muted_mic_is_noticed() {
+        assert!(says_muted("Volume: 0.40 [MUTED]\n"));
+        assert!(!says_muted("Volume: 1.00\n"));
+        assert!(!says_muted(""));
+    }
 
     #[test]
     fn picks_the_headset_and_not_another_mic() {

@@ -28,6 +28,8 @@ goes back to how it was.
 - Lets each device have its own settings, like keyboard brightness, or the
   equaliser, sidetone and auto-off on a headset
 - Shows DPI and battery live, plus firmware versions
+- Turns your keyboard red while your mic is muted, or pulses it orange when a battery
+  is low, if you turn those on
 - Tells you when there's a new version, if you ask it to
 - Tells you once when a battery is running low, and never nags
 - Copies profiles, and turns them into text you can send to a friend
@@ -120,6 +122,9 @@ In bash, zsh and fish, Tab fills in the names for you.
   Drag profiles to move them, or use Alt with the up and down arrows.
 - **OpenRGB and Loadout can share a mouse.** Leave lighting on Default and Loadout
   won't touch it. Otherwise your OpenRGB colours come back when the game closes.
+- **The red keyboard follows your desktop's mute.** That's the mic picked in your sound
+  settings. Muting yourself inside Discord, or with a button on the headset, doesn't
+  count. It needs WirePlumber's `wpctl`, which most distros with PipeWire have.
 - **Your mic will show as in use** if you turn on "Hear headset mic". The PRO X
   only plays your voice back while something is using its mic, so Loadout holds it
   open and throws the audio away. Nothing is recorded. It needs `pw-dump` and

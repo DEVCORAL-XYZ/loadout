@@ -25,6 +25,11 @@ impl Watch {
         }
         battery.percent <= LOW && self.warned.insert(device.into())
     }
+
+    /// Whether it still needs charging.
+    pub fn is_low(&self, device: &str) -> bool {
+        self.warned.contains(device)
+    }
 }
 
 /// Says so with a desktop notification.
@@ -50,7 +55,11 @@ mod tests {
         assert!(!news(15, true));
         assert!(news(12, false)); // unplugged again while still low
         assert!(!news(80, false));
+        assert!(!watch.is_low("mouse"));
+        let mut news = |percent, charging| watch.is_news("mouse", Battery { percent, charging });
         assert!(news(10, false));
+        assert!(!news(17, false));
+        assert!(watch.is_low("mouse"));
         assert!(watch.is_news(
             "keyboard",
             Battery {

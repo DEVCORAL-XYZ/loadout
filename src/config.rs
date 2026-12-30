@@ -91,6 +91,10 @@ pub struct Config {
     pub battery_notices: bool,
     /// Blend from one colour to the next when the profile changes.
     pub fade: bool,
+    /// Turn the keyboard red while the mic is muted.
+    pub mic_light: bool,
+    /// Pulse the keyboard orange while a battery is low.
+    pub battery_light: bool,
     /// Ask GitHub about new versions.
     pub updates: bool,
     /// The newest version there's been a notice about.
@@ -121,6 +125,8 @@ impl Default for Config {
             auto_switch: true,
             battery_notices: true,
             fade: true,
+            mic_light: false,
+            battery_light: false,
             updates: false,
             known_version: String::new(),
             window: None,

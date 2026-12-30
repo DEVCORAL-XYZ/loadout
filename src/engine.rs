@@ -5,7 +5,7 @@ use crate::commands;
 use crate::config::{Config, Lighting, Target};
 use crate::games::{self, Game, Process};
 use crate::hidpp::{self, Battery, Device, Effect, EqualizerInfo, Kind, Setting};
-use crate::mic::OpenMic;
+use crate::mic::{self, OpenMic};
 use crate::originals::{self, Original, Originals};
 use crate::report;
 use std::collections::btree_map::Entry;
@@ -30,6 +30,8 @@ pub enum Msg {
     Changed(PathBuf),
     /// Try devices that could not be opened again, right now.
     Retry,
+    /// Whether the mic is muted, or why we can't tell.
+    Muted(anyhow::Result<bool>),
     /// Describe every device, for a bug report.
     Describe(Box<dyn FnOnce(String) + Send>),
     Quit,
@@ -67,6 +69,8 @@ pub struct Snapshot {
     pub active: usize,
     pub game: Option<String>,
     pub notice: Option<String>,
+    /// Why the keyboard isn't in the profile's colour.
+    pub signal: Option<String>,
     /// There is a device here that we are not allowed to use.
     pub locked: bool,
 }
@@ -319,6 +323,9 @@ pub fn start(
     publish: impl Fn(Snapshot) + Send + 'static,
 ) -> (Sender<Msg>, JoinHandle<()>) {
     let (tx, inbox) = channel();
+    let events = tx.clone();
+    let mic_watch = mic::watch_mute(move |muted| drop(events.send(Msg::Muted(muted))));
+    let _ = mic_watch.send(config.mic_light);
     let engine = Engine {
         config,
         save_error: warning,
@@ -334,6 +341,9 @@ pub fn start(
         originals: originals::load(),
         active: 0,
         playing: None,
+        mic_watch,
+        mic_muted: false,
+        mic_error: None,
     };
     (tx, std::thread::spawn(move || engine.run(publish)))
 }
@@ -363,6 +373,10 @@ struct Engine {
     active: usize,
     /// The game that was running last time.
     playing: Option<Game>,
+    /// Told whether to watch the mic.
+    mic_watch: Sender<bool>,
+    mic_muted: bool,
+    mic_error: Option<String>,
 }
 
 /// How long the computer has been asleep since it was turned on.
@@ -428,6 +442,12 @@ impl Engine {
                     self.closed.clear();
                     self.next_tick = Instant::now();
                 }
+                Ok(Msg::Muted(muted)) => {
+                    let problem = muted.as_ref().err();
+                    self.mic_error =
+                        problem.map(|e| format!("Can't tell if your mic is muted: {e:#}"));
+                    self.mic_muted = muted.unwrap_or(false);
+                }
                 Ok(Msg::Describe(answer)) => curious.push(answer),
                 Ok(Msg::Quit) | Err(RecvTimeoutError::Disconnected) => break false,
                 Err(RecvTimeoutError::Timeout) => break true,
@@ -439,6 +459,7 @@ impl Engine {
             self.save_error = result
                 .err()
                 .map(|e| format!("Could not save your profiles: {e:#}"));
+            let _ = self.mic_watch.send(config.mic_light);
             self.config = config;
         }
         for slot in &mut self.slots {
@@ -553,6 +574,28 @@ impl Engine {
         }
     }
 
+    /// What the keyboard has to tell you right now, and how it looks.
+    fn signal(&self) -> Option<(Lighting, String)> {
+        const RED: [u8; 3] = [255, 0, 0];
+        const ORANGE: [u8; 3] = [255, 90, 0];
+        let keyboard = |s: &Slot| s.dev.kind == Kind::Keyboard && !s.dev.zones.is_empty();
+        if !self.slots.iter().any(keyboard) {
+            return None;
+        }
+        if self.config.mic_light && self.mic_muted {
+            let reason = "The keyboard is red because your mic is muted";
+            return Some(((Effect::Static, RED), reason.into()));
+        }
+        let mut slots = self.slots.iter();
+        // Once it's off it can't tell us it was charged.
+        let low = slots.find(|s| s.online && self.battery_watch.is_low(&s.dev.name))?;
+        let name = short_name(&low.dev.name);
+        self.config.battery_light.then(|| {
+            let reason = format!("The keyboard is orange because the {name} battery is low");
+            ((Effect::Breathe, ORANGE), reason)
+        })
+    }
+
     /// Runs what the last game's profile wants at the end, and this one's at the start.
     fn run_commands(&mut self, game: Option<Game>) {
         if self.playing == game {
@@ -577,12 +620,22 @@ impl Engine {
         let (active, game) = self.config.active(&self.processes);
         let game = game.cloned();
         self.run_commands(game.clone());
+        let signal = self.signal();
+        let target = |config: &Config, dev: &Device| {
+            let mut target = config.target(active, &dev.name);
+            if dev.kind == Kind::Keyboard
+                && let Some((lighting, _)) = &signal
+            {
+                target.lighting = Some(*lighting);
+            }
+            target
+        };
         if std::mem::replace(&mut self.active, active) != active && self.config.fade {
-            fade(&mut self.slots, |name| self.config.target(active, name));
+            fade(&mut self.slots, |dev| target(&self.config, dev));
         }
-        let mut notice = self.save_error.clone();
+        let mut notice = self.save_error.clone().or(self.mic_error.clone());
         for slot in &mut self.slots {
-            let target = self.config.target(active, &slot.dev.name);
+            let target = target(&self.config, &slot.dev);
             if slot.online
                 && let Err(e) = slot.apply(&target)
             {
@@ -601,6 +654,7 @@ impl Engine {
             active,
             game: game.map(|g| g.name),
             notice,
+            signal: signal.map(|(_, reason)| reason),
             locked: self.closed.values().any(|c| c.permission_denied),
         }
     }
@@ -609,10 +663,10 @@ impl Engine {
 /// Blends lights that go from one plain colour to another. Speed and sound change
 /// first, as those matter as soon as a game starts. Anything that goes wrong is left
 /// for `Slot::apply` to deal with.
-fn fade(slots: &mut [Slot], target: impl Fn(&str) -> Target) {
+fn fade(slots: &mut [Slot], target: impl Fn(&Device) -> Target) {
     let mut fading = Vec::new();
     for slot in slots.iter_mut().filter(|s| s.online && !s.lighting_lost) {
-        let mut target = target(&slot.dev.name);
+        let mut target = target(&slot.dev);
         let to = std::mem::replace(&mut target.lighting, slot.lighting);
         if let (Some((Effect::Static, from)), Some((Effect::Static, to))) = (slot.lighting, to)
             && from != to
@@ -832,15 +886,13 @@ mod tests {
         assert_eq!(calls.last().unwrap().2[..12], PURPLE);
     }
 
-    #[test]
-    fn the_first_look_is_always_reported() {
-        // Without this the window keeps saying it's looking when there's nothing.
-        let (events, inbox) = channel();
-        let engine = Engine {
+    /// Without any devices, and not looking for real ones.
+    fn engine(events: Sender<Msg>, inbox: Receiver<Msg>) -> Engine {
+        Engine {
             config: Config::default(),
             save_error: None,
             inbox,
-            events: events.clone(),
+            events,
             slots: vec![],
             closed: HashMap::new(),
             processes: vec![],
@@ -851,7 +903,48 @@ mod tests {
             originals: Originals::new(),
             active: 0,
             playing: None,
+            mic_watch: channel().0,
+            mic_muted: false,
+            mic_error: None,
+        }
+    }
+
+    #[test]
+    fn the_keyboard_can_show_a_muted_mic_or_a_low_battery() {
+        let (events, inbox) = channel();
+        let mut engine = engine(events, inbox);
+        let (mut keyboard, _) = full_mouse().open();
+        keyboard.kind = Kind::Keyboard;
+        let (mouse, _) = full_mouse().open();
+        for dev in [keyboard, mouse] {
+            engine.slots.push(Slot::new(dev, Original::default()));
+        }
+        let low = Battery {
+            percent: 5,
+            charging: false,
         };
+        engine.battery_watch.is_news("FAKE MOUSE", low);
+        engine.mic_muted = true;
+        assert_eq!(engine.apply_profile().signal, None); // nobody asked for it
+
+        engine.config.battery_light = true;
+        engine.config.mic_light = true;
+        assert!(engine.apply_profile().signal.unwrap().contains("mic"));
+        assert_eq!(engine.slots[0].lighting, Some(RED));
+        assert_eq!(engine.slots[1].lighting, None); // only keyboards
+        engine.mic_muted = false;
+        assert!(engine.apply_profile().signal.unwrap().contains("battery"));
+        assert_eq!(engine.slots[0].lighting.unwrap().0, Effect::Breathe);
+        engine.config.battery_light = false;
+        assert_eq!(engine.apply_profile().signal, None);
+        assert_eq!(engine.slots[0].lighting, None);
+    }
+
+    #[test]
+    fn the_first_look_is_always_reported() {
+        // Without this the window keeps saying it's looking when there's nothing.
+        let (events, inbox) = channel();
+        let engine = engine(events.clone(), inbox);
         let (reports, seen) = channel();
         events.send(Msg::Changed("/fake".into())).unwrap(); // wakes it up
         let running = std::thread::spawn(move || engine.run(move |s| drop(reports.send(s))));

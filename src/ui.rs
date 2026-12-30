@@ -204,6 +204,8 @@ impl State {
         app.set_battery_notices(state.config.borrow().battery_notices);
         app.set_fade(state.config.borrow().fade);
         app.set_updates(state.config.borrow().updates);
+        app.set_mic_light(state.config.borrow().mic_light);
+        app.set_battery_light(state.config.borrow().battery_light);
         app.set_start_on_login(autostart::is_on());
         app.set_profiles(state.profiles.clone().into());
         app.invoke_reset_name();
@@ -465,6 +467,16 @@ impl State {
         self.send_config();
     }
 
+    fn set_mic_light(&self, on: bool) {
+        self.config.borrow_mut().mic_light = on;
+        self.send_config();
+    }
+
+    fn set_battery_light(&self, on: bool) {
+        self.config.borrow_mut().battery_light = on;
+        self.send_config();
+    }
+
     fn set_updates(&self, app: &App, on: bool) {
         self.config.borrow_mut().updates = on;
         self.send_config();
@@ -676,6 +688,7 @@ impl State {
         app.set_active(snapshot.active as i32);
         app.set_playing(snapshot.game.as_deref().unwrap_or_default().into());
         self.active.replace((snapshot.active, snapshot.game));
+        app.set_signal(snapshot.signal.unwrap_or_default().into());
         app.set_notice(snapshot.notice.unwrap_or_default().into());
         app.set_locked(snapshot.locked);
         app.set_looked(true);
@@ -778,6 +791,9 @@ fn connect_callbacks(app: &App, state: &Rc<State>) {
         state.set_battery_notices(on);
     });
     on!(on_set_fade, |_app, state, on| state.set_fade(on));
+    on!(on_set_mic_light, |_app, state, on| state.set_mic_light(on));
+    on!(on_set_battery_light, |_app, state, on| state
+        .set_battery_light(on));
     on!(on_set_updates, |app, state, on| state.set_updates(app, on));
     on!(on_make_report, |app, state| state.copy_report(app));
     on!(on_ask_for_access, |app, state| {

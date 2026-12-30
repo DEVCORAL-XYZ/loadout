@@ -1,5 +1,10 @@
 # What's changed
 
+## Not released yet
+
+- Your keyboard can turn red while your mic is muted, and pulse orange when a battery
+  is low. Both are off until you turn them on in Settings
+
 ## 0.5.0, 30 December 2026
 
 - Loadout can tell you when there's a new version. It's off until you turn it on in
