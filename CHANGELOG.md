@@ -1,6 +1,6 @@
 # What's changed
 
-## Not released yet
+## 0.8.0, 30 December 2026
 
 - Loadout now has the last word over OpenRGB and other lighting apps. If one changes
   your lights while Loadout is using them, Loadout puts its own back. You can turn that

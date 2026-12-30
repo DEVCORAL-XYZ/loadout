@@ -49,6 +49,10 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.8.0" date="2026-12-30">
+      <description><p>Loadout has the last word over OpenRGB and other lighting apps.</p></description>
+      <url>https://github.com/DEVCORAL-XYZ/loadout/releases/tag/v0.8.0</url>
+    </release>
     <release version="0.7.0" date="2026-12-30">
       <description><p>Give single keys their own colour, like WASD.</p></description>
       <url>https://github.com/DEVCORAL-XYZ/loadout/releases/tag/v0.7.0</url>
