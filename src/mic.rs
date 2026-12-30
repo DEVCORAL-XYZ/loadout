@@ -2,6 +2,7 @@
 //! program is using their mic. This keeps the mic open and discards the audio. It
 //! also notices when the mic you're using is muted.
 
+use crate::lang::tr;
 use anyhow::{Context, Result, ensure};
 use serde_json::Value;
 use std::os::unix::process::CommandExt;
@@ -24,10 +25,10 @@ impl OpenMic {
     pub fn start(product: u16) -> Result<Self> {
         let dump = Command::new("pw-dump")
             .output()
-            .context("PipeWire's tools are not installed")?;
-        ensure!(dump.status.success(), "PipeWire is not running");
+            .context(tr("PipeWire's tools are not installed"))?;
+        ensure!(dump.status.success(), tr("PipeWire is not running"));
         let node = find_mic(&serde_json::from_slice(&dump.stdout)?, product)
-            .context("its mic was not found")?;
+            .context(tr("its mic was not found"))?;
         let mut command = Command::new("pw-record");
         command
             .args(["-P", STREAM_PROPERTIES])
@@ -94,7 +95,7 @@ fn is_muted() -> Result<bool> {
         .stdin(Stdio::null())
         .stderr(Stdio::null())
         .output()
-        .context("WirePlumber's wpctl isn't installed")?;
+        .context(tr("WirePlumber's wpctl isn't installed"))?;
     // Also when there's no mic at all, and then there's nothing to say.
     Ok(says_muted(&String::from_utf8_lossy(&output.stdout)))
 }

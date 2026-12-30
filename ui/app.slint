@@ -131,7 +131,7 @@ component ProfileCard inherits Clickable {
     label: data.name;
     accessible-checkable: true;
     accessible-checked: selected;
-    accessible-description: live ? "Active now" : games;
+    accessible-description: live ? @tr("Active now") : games;
 
     if drop-above || drop-below: Rectangle {
         y: drop-above ? -3px : parent.height + 1px;
@@ -167,7 +167,7 @@ component ProfileCard inherits Clickable {
         }
 
         Text {
-            text: live ? "Active now" : games;
+            text: live ? @tr("Active now") : games;
             color: live ? Theme.live : Theme.text-dim;
             font-size: 12px;
             overflow: elide;
@@ -453,7 +453,7 @@ export component App inherits Window {
                             alignment: start;
                             spacing: 4px;
                             for p[i] in root.profiles: ProfileCard {
-                                no-games: i == 0 ? "When no game is running" : "No games yet";
+                                no-games: i == 0 ? @tr("When no game is running") : @tr("No games yet");
                                 data: p;
                                 selected: i == root.selected;
                                 live: i == root.active;
@@ -496,19 +496,19 @@ export component App inherits Window {
                         spacing: 8px;
 
                         Button {
-                            text: "New profile";
+                            text: @tr("New profile");
                             horizontal-stretch: 1;
                             clicked => { root.add-profile(); }
                         }
 
                         Button {
-                            text: "Import";
+                            text: @tr("Import");
                             clicked => { root.import-error = ""; root.importing = true; }
                         }
                     }
 
                     Button {
-                        text: "Settings";
+                        text: @tr("Settings");
                         clicked => { root.settings-open = true; }
                     }
                 }
@@ -534,29 +534,29 @@ export component App inherits Window {
                             font-size: 28px;
                             font-weight: 700;
                             vertical-alignment: center;
-                            accessible-label: "Profile name";
+                            accessible-label: @tr("Profile name");
                             edited => { root.rename(self.text); }
                         }
                     }
 
                     if root.selected != root.active && root.playing == "": Button {
-                        text: "Use now";
+                        text: @tr("Use now");
                         primary: true;
                         accent: root.base;
                         clicked => { root.use-now(); }
                     }
                     Button {
-                        text: "Duplicate";
+                        text: @tr("Duplicate");
                         clicked => { root.duplicate-profile(); }
                     }
 
                     Button {
-                        text: "Share";
+                        text: @tr("Share");
                         clicked => { root.share-profile(); }
                     }
 
                     if root.selected != 0: Button {
-                        text: "Delete";
+                        text: @tr("Delete");
                         clicked => { root.delete-profile(); }
                     }
                 }
@@ -630,7 +630,7 @@ export component App inherits Window {
                     spacing: 8px;
 
                     if root.gear.length != 0: GearTab {
-                        name: "All gear";
+                        name: @tr("All gear");
                         selected: root.all-gear;
                         accent: root.base;
                         clicked => { root.device = -1; }
@@ -646,16 +646,16 @@ export component App inherits Window {
                         clicked => { root.device = i; }
                     }
                     if root.gear.length == 0: Text {
-                        text: root.asking ? "Waiting for your password…"
+                        text: root.asking ? @tr("Waiting for your password…")
                             : root.access-error != "" ? root.access-error
-                            : root.locked ? "Loadout needs your permission to use your Logitech gear."
-                            : root.looked ? "No Logitech G gear found. Plug something in and it'll show up here."
-                            : "Looking for Logitech gear…";
+                            : root.locked ? @tr("Loadout needs your permission to use your Logitech gear.")
+                            : root.looked ? @tr("No Logitech G gear found. Plug something in and it'll show up here.")
+                            : @tr("Looking for Logitech gear…");
                         color: root.access-error != "" ? #ffb86b : Theme.text-dim;
                         vertical-alignment: center;
                     }
                     if root.gear.length == 0 && root.locked && !root.asking: Button {
-                        text: "Allow";
+                        text: @tr("Allow");
                         primary: true;
                         accent: root.base;
                         clicked => { root.ask-for-access(); }
@@ -671,10 +671,18 @@ export component App inherits Window {
                         spacing: 16px;
                         if root.all-gear: Panel {
                             width: (panels.width - 32px) / 3;
-                            title: "Lighting";
+                            title: @tr("Lighting");
 
                             Segments {
-                                options: ["Default", "Solid", "Breathe", "Cycle", "Off", "Wave", "Ripple"];
+                                options: [
+                                    @tr("Default"),
+                                    @tr("Solid"),
+                                    @tr("Breathe"),
+                                    @tr("Cycle"),
+                                    @tr("Off"),
+                                    @tr("Wave"),
+                                    @tr("Ripple")
+                                ];
                                 current: root.current.effect;
                                 accent: root.base;
                                 picked(i) => { root.set-effect(i); }
@@ -685,19 +693,27 @@ export component App inherits Window {
                                 picked(c) => { root.set-color(c); }
                             }
                             if root.current.effect == Effects.default: Text {
-                                text: root.selected == 0 ? "Keeps the lighting saved on your devices."
-                                    : "Uses the same lighting as " + root.profiles[0].name + ".";
+                                text: root.selected == 0 ? @tr("Keeps the lighting saved on your devices.")
+                                    : @tr("Uses the same lighting as {}.", root.profiles[0].name);
                                 color: Theme.text-dim;
                                 wrap: word-wrap;
                             }
                         }
                         if !root.all-gear && root.view.has-lighting: Panel {
                             width: (panels.width - 32px) / 3;
-                            title: "Lighting";
+                            title: @tr("Lighting");
 
                             Segments {
-                                options: root.view.has-patterns ? ["Shared", "Solid", "Breathe", "Cycle", "Off", "Wave", "Ripple"]
-                                    : ["Shared", "Solid", "Breathe", "Cycle", "Off"];
+                                options: root.view.has-patterns ? [
+                                    @tr("Shared"),
+                                    @tr("Solid"),
+                                    @tr("Breathe"),
+                                    @tr("Cycle"),
+                                    @tr("Off"),
+                                    @tr("Wave"),
+                                    @tr("Ripple")
+                                ]
+                                    : [@tr("Shared"), @tr("Solid"), @tr("Breathe"), @tr("Cycle"), @tr("Off")];
                                 current: root.view.look.effect;
                                 accent: root.base;
                                 picked(i) => { root.set-effect(i); }
@@ -708,17 +724,17 @@ export component App inherits Window {
                                 picked(c) => { root.set-color(c); }
                             }
                             if root.view.look.effect == Effects.default: Text {
-                                text: "Follows the lighting set for all your gear.";
+                                text: @tr("Follows the lighting set for all your gear.");
                                 color: Theme.text-dim;
                                 wrap: word-wrap;
                             }
                         }
                         if !root.all-gear && root.view.has-brightness: Panel {
                             width: (panels.width - 32px) / 3;
-                            title: "Brightness";
+                            title: @tr("Brightness");
 
                             Slide {
-                                label: "Key lights";
+                                label: @tr("Key lights");
                                 value: root.view.brightness;
                                 maximum: root.view.brightness-max;
                                 changed-here: root.view.brightness-set;
@@ -728,30 +744,30 @@ export component App inherits Window {
                             }
 
                             if root.view.has-key-lights: Button {
-                                text: root.view.own-keys == 0 ? "Colour single keys" : "Single keys: " + root.view.own-keys;
+                                text: root.view.own-keys == 0 ? @tr("Colour single keys") : @tr("Single keys: {}", root.view.own-keys);
                                 clicked => { root.painting = true; }
                             }
                         }
                         if root.in-focus(GearKind.mouse): Panel {
                             width: (panels.width - 32px) / 3;
-                            title: "Mouse speed";
+                            title: @tr("Mouse speed");
 
                             Dial {
                                 value: root.current.dpi;
                                 live: root.selected == root.active ? root.live-dpi : 0;
                                 maximum: root.dpi-max;
                                 accent: root.base;
-                                inherits-from: root.selected == 0 ? "the mouse" : root.profiles[0].name;
+                                inherits-from: root.selected == 0 ? "" : root.profiles[0].name;
                                 picked(v) => { root.set-dpi(v); }
                                 reset => { root.reset-dpi(); }
                             }
                         }
                         if root.picked(GearKind.headset): Panel {
                             width: (panels.width - 32px) / 3 * 2 + 16px;
-                            title: "Equaliser";
+                            title: @tr("Equaliser");
                             if root.eq-bands.length == 0: Text {
-                                text: root.view.online ? "Loadout can't change the equaliser on this headset."
-                                    : "Turn the headset on to change its sound.";
+                                text: root.view.online ? @tr("Loadout can't change the equaliser on this headset.")
+                                    : @tr("Turn the headset on to change its sound.");
                                 color: Theme.text-dim;
                             }
                             if root.eq-bands.length > 0: Equalizer {
@@ -766,13 +782,13 @@ export component App inherits Window {
                             if root.eq-bands.length == 10: HorizontalLayout {
                                 spacing: 8px;
                                 alignment: start;
-                                for name[i] in ["Flat", "Bass", "Footsteps", "Voice"]: Button {
+                                for name[i] in [@tr("Flat"), @tr("Bass"), @tr("Footsteps"), @tr("Voice")]: Button {
                                     text: name;
                                     small: true;
                                     clicked => { root.set-preset(i); }
                                 }
                                 if root.view.equalizer-set: Button {
-                                    text: "Reset";
+                                    text: @tr("Reset");
                                     small: true;
                                     clicked => { root.reset-equalizer(); }
                                 }
@@ -780,9 +796,9 @@ export component App inherits Window {
                         }
                         if root.picked(GearKind.headset): Panel {
                             width: (panels.width - 32px) / 3;
-                            title: "Headset";
+                            title: @tr("Headset");
                             if root.view.has-sidetone: Slide {
-                                label: "Hear headset mic";
+                                label: @tr("Hear headset mic");
                                 value: root.view.sidetone;
                                 changed-here: root.view.sidetone-set;
                                 accent: root.base;
@@ -793,7 +809,7 @@ export component App inherits Window {
                                 height: 26px;
 
                                 Text {
-                                    text: "Turn off after (minutes)";
+                                    text: @tr("Turn off after (minutes)");
                                     color: Theme.text;
                                     font-weight: 600;
                                     vertical-alignment: center;
@@ -801,43 +817,43 @@ export component App inherits Window {
                                 }
 
                                 if root.view.auto-off-set: Button {
-                                    text: "Reset";
+                                    text: @tr("Reset");
                                     small: true;
                                     clicked => { root.reset-value(DeviceSetting.auto-off); }
                                 }
                             }
                             if root.view.has-auto-off: Segments {
-                                options: ["Never", "5", "10", "15", "30", "60"];
+                                options: [@tr("Never"), "5", "10", "15", "30", "60"];
                                 current: root.view.auto-off;
                                 accent: root.base;
                                 picked(i) => { root.set-auto-off(i); }
                             }
                             if root.view.firmware != "": Fact {
-                                label: "Firmware";
+                                label: @tr("Firmware");
                                 value: root.view.firmware;
                             }
                         }
                         if !root.all-gear && !root.picked(GearKind.headset): Panel {
                             width: (panels.width - 32px) / 3;
-                            title: "About";
+                            title: @tr("About");
                             if root.view.battery != "": Fact {
-                                label: "Battery";
+                                label: @tr("Battery");
                                 value: root.view.battery;
                             }
                             if root.view.polling != "": Fact {
-                                label: "Polling rate";
+                                label: @tr("Polling rate");
                                 value: root.view.polling;
                             }
                             if root.view.firmware != "": Fact {
-                                label: "Firmware";
+                                label: @tr("Firmware");
                                 value: root.view.firmware;
                             }
                         }
                         if root.all-gear: Panel {
                             width: (panels.width - 32px) / 3;
-                            title: "Games";
+                            title: @tr("Games");
                             if root.selected == 0: Text {
-                                text: "This profile is used whenever none of your games are running.";
+                                text: @tr("This profile is used whenever none of your games are running.");
                                 color: Theme.text-dim;
                                 wrap: word-wrap;
                             }
@@ -849,7 +865,7 @@ export component App inherits Window {
                                     alignment: start;
                                     spacing: 6px;
                                     if root.current.games.length == 0: Text {
-                                        text: "Add a game and this profile turns on when it starts.";
+                                        text: @tr("Add a game and this profile turns on when it starts.");
                                         color: Theme.text-dim;
                                         wrap: word-wrap;
                                     }
@@ -865,7 +881,7 @@ export component App inherits Window {
                                         }
 
                                         Button {
-                                            text: "Remove";
+                                            text: @tr("Remove");
                                             small: true;
                                             clicked => { root.remove-game(i); }
                                         }
@@ -876,13 +892,13 @@ export component App inherits Window {
                                 spacing: 8px;
 
                                 Button {
-                                    text: "Add game";
+                                    text: @tr("Add game");
                                     horizontal-stretch: 1;
                                     clicked => { root.open-library(); root.picking = true; }
                                 }
 
                                 Button {
-                                    text: root.current.on-start + root.current.on-end == "" ? "Commands" : "Commands: on";
+                                    text: root.current.on-start + root.current.on-end == "" ? @tr("Commands") : @tr("Commands: on");
                                     clicked => { root.scripting = true; }
                                 }
                             }
@@ -896,11 +912,11 @@ export component App inherits Window {
                     alignment: start;
 
                     Text {
-                        text: root.deleted != "" ? "Deleted " + root.deleted
+                        text: root.deleted != "" ? @tr("Deleted {}", root.deleted)
                             : root.notice != "" ? root.notice
                             : root.news != "" ? root.news
                             : root.signal != "" ? root.signal
-                            : root.playing != "" ? "Playing " + root.playing : "No game running";
+                            : root.playing != "" ? @tr("Playing {}", root.playing) : @tr("No game running");
                         color: root.notice != "" && root.deleted == "" ? #ffb86b : Theme.text-dim;
                         font-size: 12px;
                         vertical-alignment: center;
@@ -908,7 +924,7 @@ export component App inherits Window {
                     }
 
                     if root.deleted != "": Button {
-                        text: "Undo";
+                        text: @tr("Undo");
                         small: true;
                         clicked => { root.undo-delete(); }
                     }
@@ -924,12 +940,12 @@ export component App inherits Window {
     }
 
     if root.picking: Dialog {
-        title: "Add a game";
+        title: @tr("Add a game");
         has-field: true;
         closed => { root.picking = false; }
 
         search := Field {
-            placeholder: "Search, or type a program name";
+            placeholder: @tr("Search, or type a program name");
             edited(t) => { root.search-library(t); }
             accepted(t) => {
                 if t != "" {
@@ -955,9 +971,9 @@ export component App inherits Window {
                     clicked => { root.add-game(g); root.picking = false; }
                 }
                 if root.library.length == 0: Text {
-                    text: root.library-loading ? "Looking for your games…"
-                        : search.text == "" ? "No installed games found. Open the game and search for its name."
-                        : "Not in your library. If the game is open, its program shows up here.";
+                    text: root.library-loading ? @tr("Looking for your games…")
+                        : search.text == "" ? @tr("No installed games found. Open the game and search for its name.")
+                        : @tr("Not in your library. If the game is open, its program shows up here.");
                     color: Theme.text-dim;
                     wrap: word-wrap;
                 }
@@ -969,12 +985,12 @@ export component App inherits Window {
             alignment: end;
 
             Button {
-                text: "Cancel";
+                text: @tr("Cancel");
                 clicked => { root.picking = false; }
             }
 
             if search.text != "": Button {
-                text: "Add “" + search.text + "”";
+                text: @tr("Add “{}”", search.text);
                 primary: root.library.length == 0;
                 accent: root.base;
                 clicked => { root.add-game(search.text); root.picking = false; }
@@ -983,14 +999,14 @@ export component App inherits Window {
     }
 
     if root.painting: Dialog {
-        title: "Single keys for " + root.current.name;
+        title: @tr("Single keys for {}", root.current.name);
         panel-width: 860px;
         panel-height: root.view.plain ? 584px : 200px;
         closed => { root.painting = false; }
 
         Text {
-            text: root.view.plain ? "Pick a colour, then click the keys that should have it. Click again to take it off."
-                : "Set this keyboard's lighting to Solid first. Waves and other effects would cover single keys.";
+            text: root.view.plain ? @tr("Pick a colour, then click the keys that should have it. Click again to take it off.")
+                : @tr("Set this keyboard's lighting to Solid first. Waves and other effects would cover single keys.");
             color: Theme.text-dim;
             wrap: word-wrap;
         }
@@ -1019,7 +1035,7 @@ export component App inherits Window {
                 HorizontalLayout {
                     spacing: 8px;
                     alignment: start;
-                    for name[i] in ["WASD", "Arrows", "Numbers", "F keys"]: Button {
+                    for name[i] in ["WASD", @tr("Arrows"), @tr("Numbers"), @tr("F keys")]: Button {
                         text: name;
                         small: true;
                         clicked => { root.paint-group(i); }
@@ -1030,7 +1046,7 @@ export component App inherits Window {
                     alignment: start;
 
                     Button {
-                        text: "Clear all";
+                        text: @tr("Clear all");
                         small: true;
                         clicked => { root.clear-keys(); }
                     }
@@ -1046,21 +1062,21 @@ export component App inherits Window {
             alignment: end;
 
             Button {
-                text: "Done";
+                text: @tr("Done");
                 clicked => { root.painting = false; }
             }
         }
     }
 
     if root.scripting: Dialog {
-        title: "Commands for " + root.current.name;
+        title: @tr("Commands for {}", root.current.name);
         has-field: true;
         panel-height: 370px;
         function save() { root.set-commands(at-start.text, at-end.text); root.scripting = false; }
         closed => { root.scripting = false; }
 
         Text {
-            text: "Open another program or change something as you play, like starting OBS. These stay on this computer when you share the profile.";
+            text: @tr("Open another program or change something as you play, like starting OBS. These stay on this computer when you share the profile.");
             color: Theme.text-dim;
             wrap: word-wrap;
         }
@@ -1072,7 +1088,7 @@ export component App inherits Window {
                 height: 26px;
 
                 Text {
-                    text: "When the game starts";
+                    text: @tr("When the game starts");
                     accessible-role: none; // the box says it
                     color: Theme.text;
                     font-weight: 600;
@@ -1081,15 +1097,15 @@ export component App inherits Window {
                 }
 
                 if at-start.text != "": Button {
-                    text: "Try it";
+                    text: @tr("Try it");
                     small: true;
                     clicked => { root.try-command(at-start.text); }
                 }
             }
 
             at-start := Field {
-                label: "When the game starts";
-                placeholder: "For example: obs --startreplaybuffer";
+                label: @tr("When the game starts");
+                placeholder: @tr("For example: obs --startreplaybuffer");
                 init => { self.text = root.current.on-start; self.focus-input(); }
                 accepted => { save(); }
                 cancelled => { root.scripting = false; }
@@ -1103,7 +1119,7 @@ export component App inherits Window {
                 height: 26px;
 
                 Text {
-                    text: "When it closes";
+                    text: @tr("When it closes");
                     accessible-role: none; // the box says it
                     color: Theme.text;
                     font-weight: 600;
@@ -1112,15 +1128,15 @@ export component App inherits Window {
                 }
 
                 if at-end.text != "": Button {
-                    text: "Try it";
+                    text: @tr("Try it");
                     small: true;
                     clicked => { root.try-command(at-end.text); }
                 }
             }
 
             at-end := Field {
-                label: "When it closes";
-                placeholder: "For example: pkill obs";
+                label: @tr("When it closes");
+                placeholder: @tr("For example: pkill obs");
                 init => { self.text = root.current.on-end; }
                 accepted => { save(); }
                 cancelled => { root.scripting = false; }
@@ -1139,12 +1155,12 @@ export component App inherits Window {
             }
 
             Button {
-                text: "Cancel";
+                text: @tr("Cancel");
                 clicked => { root.scripting = false; }
             }
 
             Button {
-                text: "Save";
+                text: @tr("Save");
                 primary: true;
                 accent: root.base;
                 clicked => { save(); }
@@ -1154,12 +1170,12 @@ export component App inherits Window {
 
     if root.shared != "": Dialog {
         property <bool> copied;
-        title: "Share " + root.current.name;
+        title: @tr("Share {}", root.current.name);
         panel-height: 220px;
         closed => { root.shared = ""; }
 
         Text {
-            text: "Send this to a friend, and they can add it with Import.";
+            text: @tr("Send this to a friend, and they can add it with Import.");
             color: Theme.text-dim;
             wrap: word-wrap;
         }
@@ -1179,12 +1195,12 @@ export component App inherits Window {
             alignment: end;
 
             Button {
-                text: "Done";
+                text: @tr("Done");
                 clicked => { root.shared = ""; }
             }
 
             Button {
-                text: copied ? "Copied" : "Copy";
+                text: copied ? @tr("Copied") : @tr("Copy");
                 primary: true;
                 accent: root.base;
                 clicked => { code.copy-all(); copied = true; }
@@ -1193,13 +1209,13 @@ export component App inherits Window {
     }
 
     if root.importing: Dialog {
-        title: "Import a profile";
+        title: @tr("Import a profile");
         has-field: true;
         panel-height: 220px;
         closed => { root.importing = false; }
 
         incoming := Field {
-            placeholder: "Paste a shared profile here";
+            placeholder: @tr("Paste a shared profile here");
             init => { self.focus-input(); }
             edited => { root.import-error = ""; }
             accepted(t) => { root.import-profile(t); }
@@ -1221,12 +1237,12 @@ export component App inherits Window {
             alignment: end;
 
             Button {
-                text: "Cancel";
+                text: @tr("Cancel");
                 clicked => { root.importing = false; }
             }
 
             Button {
-                text: "Import";
+                text: @tr("Import");
                 primary: true;
                 accent: root.base;
                 clicked => { root.import-profile(incoming.text); }
@@ -1235,55 +1251,55 @@ export component App inherits Window {
     }
 
     if root.settings-open: Dialog {
-        title: "Settings";
+        title: @tr("Settings");
         panel-height: 592px;
         closed => { root.settings-open = false; }
         init => { root.report = ""; }
 
         SwitchRow {
-            text: "Switch profiles when a game starts";
+            text: @tr("Switch profiles when a game starts");
             checked <=> root.auto-switch;
             toggled => { root.set-auto(self.checked); }
         }
 
         SwitchRow {
-            text: "Fade from one colour to the next";
+            text: @tr("Fade from one colour to the next");
             checked <=> root.fade;
             toggled => { root.set-fade(self.checked); }
         }
 
         SwitchRow {
-            text: "Put my lighting back when another app changes it";
+            text: @tr("Put my lighting back when another app changes it");
             checked <=> root.keep-lighting;
             toggled => { root.set-keep-lighting(self.checked); }
         }
 
         SwitchRow {
-            text: "Start when I log in";
+            text: @tr("Start when I log in");
             checked <=> root.start-on-login;
             toggled => { root.set-start-on-login(self.checked); }
         }
 
         SwitchRow {
-            text: "Tell me when a battery is low";
+            text: @tr("Tell me when a battery is low");
             checked <=> root.battery-notices;
             toggled => { root.set-battery-notices(self.checked); }
         }
 
         SwitchRow {
-            text: "Pulse the keyboard orange when a battery is low";
+            text: @tr("Pulse the keyboard orange when a battery is low");
             checked <=> root.battery-light;
             toggled => { root.set-battery-light(self.checked); }
         }
 
         SwitchRow {
-            text: "Turn the keyboard red while my mic is muted";
+            text: @tr("Turn the keyboard red while my mic is muted");
             checked <=> root.mic-light;
             toggled => { root.set-mic-light(self.checked); }
         }
 
         SwitchRow {
-            text: "Ask GitHub about new versions once a day";
+            text: @tr("Ask GitHub about new versions once a day");
             checked <=> root.updates;
             toggled => { root.set-updates(self.checked); }
         }
@@ -1293,8 +1309,8 @@ export component App inherits Window {
             spacing: 10px;
 
             Text {
-                text: root.report == "" ? "Something not working, or tried new gear? A report says what your devices can do. It leaves out serial numbers."
-                    : "Copied. Now paste it into the form.";
+                text: root.report == "" ? @tr("Something not working, or tried new gear? A report says what your devices can do. It leaves out serial numbers.")
+                    : @tr("Copied. Now paste it into the form.");
                 color: Theme.text-dim;
                 font-size: 12px;
                 wrap: word-wrap;
@@ -1305,13 +1321,13 @@ export component App inherits Window {
                 alignment: start;
 
                 Button {
-                    text: root.report == "" ? "Copy device report" : "Copy again";
+                    text: root.report == "" ? @tr("Copy device report") : @tr("Copy again");
                     small: true;
                     clicked => { root.make-report(); }
                 }
 
                 if root.report != "": Button {
-                    text: "Open the form";
+                    text: @tr("Open the form");
                     small: true;
                     clicked => { Platform.open-url("https://github.com/DEVCORAL-XYZ/loadout/issues/new?template=device.yml"); }
                 }
@@ -1327,7 +1343,7 @@ export component App inherits Window {
 
             Text {
                 text: root.update-error != "" ? root.update-error
-                    : root.new-version != "" ? "Loadout " + root.new-version + " is out. You have " + root.version + "."
+                    : root.new-version != "" ? @tr("Loadout {} is out. You have {}.", root.new-version, root.version)
                     : "Loadout " + root.version;
                 color: root.update-error != "" ? #ffb86b : root.new-version != "" ? Theme.text : Theme.text-dim;
                 vertical-alignment: center;
@@ -1336,14 +1352,14 @@ export component App inherits Window {
             }
 
             if root.new-version != "": Button {
-                text: "Get it";
+                text: @tr("Get it");
                 primary: true;
                 accent: root.base;
                 clicked => { Platform.open-url("https://github.com/DEVCORAL-XYZ/loadout/releases/latest"); }
             }
 
             Button {
-                text: "Done";
+                text: @tr("Done");
                 clicked => { root.settings-open = false; }
             }
         }

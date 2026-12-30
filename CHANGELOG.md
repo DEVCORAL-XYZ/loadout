@@ -1,5 +1,11 @@
 # What's changed
 
+## Not released yet
+
+- Loadout speaks German, French, Spanish and Brazilian Portuguese, going by your
+  desktop's language. Claude translated them and no native speaker has checked them yet,
+  so please say if something reads oddly
+
 ## 0.8.0, 30 December 2026
 
 - Loadout now has the last word over OpenRGB and other lighting apps. If one changes

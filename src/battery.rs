@@ -1,6 +1,7 @@
 //! Tells you when a battery is running low.
 
 use crate::hidpp::Battery;
+use crate::lang::fill;
 use crate::notification;
 use std::collections::HashSet;
 
@@ -34,8 +35,8 @@ impl Watch {
 
 /// Says so with a desktop notification.
 pub fn notify(device: &str, battery: Battery) {
-    let title = format!("{device} battery is low");
-    let text = format!("{}% left. Time to plug it in.", battery.percent);
+    let title = fill("{} battery is low", &[&device]);
+    let text = fill("{}% left. Time to plug it in.", &[&battery.percent]);
     std::thread::spawn(move || notification::show(&title, &text, "battery-low"));
 }
 

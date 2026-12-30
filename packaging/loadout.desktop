@@ -2,6 +2,10 @@
 Type=Application
 Name=Loadout
 Comment=Automatic per-game profiles for Logitech G gear
+Comment[de]=Automatische Spielprofile für Logitech-G-Geräte
+Comment[es]=Perfiles automáticos por juego para dispositivos Logitech G
+Comment[fr]=Profils automatiques par jeu pour les appareils Logitech G
+Comment[pt_BR]=Perfis automáticos por jogo para dispositivos Logitech G
 Exec=loadout
 Icon=loadout
 Categories=Settings;HardwareSettings;

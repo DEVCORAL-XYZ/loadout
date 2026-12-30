@@ -34,6 +34,7 @@ goes back to how it was.
 - Tells you when there's a new version, if you ask it to
 - Tells you once when a battery is running low, and never nags
 - Copies profiles, and turns them into text you can send to a friend
+- Speaks English, German, French, Spanish and Brazilian Portuguese
 - Sits in the system tray, where you can switch profile and see your batteries
 
 ## Will it work with my stuff?
@@ -161,6 +162,9 @@ Changes in `src/` need a restart. `hidpp.rs` talks to the devices, `engine.rs`
 decides what to send them, `games.rs` spots what you're playing, and `ui.rs`
 connects it all to the window. Your profiles are saved in
 `~/.config/loadout/config.json`.
+
+The translations are in `lang/`. Claude wrote them, so if you speak one of those
+languages and something reads oddly, a correction would be very welcome.
 
 Logos and screenshots are in [`media/`](media/README.md) if you want to write
 about it.

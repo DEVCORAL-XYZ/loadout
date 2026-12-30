@@ -9,6 +9,7 @@ mod engine;
 mod games;
 mod hidpp;
 mod keys;
+mod lang;
 mod mic;
 mod notification;
 mod originals;
@@ -22,6 +23,7 @@ use anyhow::{Result, anyhow, bail};
 use config::Config;
 use engine::Msg;
 use hidpp::Device;
+use lang::tr;
 use slint::ComponentHandle;
 use std::io::ErrorKind;
 use ui::App;
@@ -80,11 +82,11 @@ fn run_or_explain(hidden: bool) -> Result<()> {
         default_report(panic);
         // Whatever is left would only look like it works.
         let _ = slint::quit_event_loop();
-        let text = "Sorry, that's a bug. Open it again to carry on.";
-        notification::show("Loadout had to stop", text, "dialog-error");
+        let text = tr("Sorry, that's a bug. Open it again to carry on.");
+        notification::show(tr("Loadout had to stop"), text, "dialog-error");
     }));
     run(hidden).inspect_err(|e| {
-        notification::show("Loadout can't start", &format!("{e:#}"), "dialog-error");
+        notification::show(tr("Loadout can't start"), &format!("{e:#}"), "dialog-error");
     })
 }
 

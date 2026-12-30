@@ -1,6 +1,7 @@
 //! Looks for a newer version once a day, if you've asked it to. Nothing else in
 //! Loadout goes online.
 
+use crate::lang::tr;
 use anyhow::{Context, Result, bail};
 use std::process::{Command, Stdio};
 use std::sync::mpsc::{RecvTimeoutError, Sender, channel};
@@ -46,12 +47,12 @@ fn newer() -> Result<Option<String>> {
         .args(["--write-out", "%{redirect_url}", LATEST])
         .stdin(Stdio::null())
         .output()
-        .context("curl isn't installed")?;
+        .context(tr("curl isn't installed"))?;
     if !output.status.success() {
-        bail!("GitHub couldn't be reached");
+        bail!(tr("GitHub couldn't be reached"));
     }
     let address = String::from_utf8_lossy(&output.stdout);
-    let version = version_in(&address).context("GitHub gave an odd answer")?;
+    let version = version_in(&address).context(tr("GitHub gave an odd answer"))?;
     Ok((numbers(version) > numbers(env!("CARGO_PKG_VERSION"))).then(|| version.into()))
 }
 

@@ -12,7 +12,8 @@ isn't here and should be, open an issue.
 
 ## Later
 
-- **More languages.**
+- **Checked translations, and more of them.** The German, French, Spanish and Brazilian
+  Portuguese need a read by someone who speaks them.
 
 ## Not planned
 

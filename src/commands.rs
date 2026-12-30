@@ -1,5 +1,6 @@
 //! Runs a profile's own commands as its game starts and closes.
 
+use crate::lang::tr;
 use crate::notification;
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
@@ -63,7 +64,7 @@ fn finish(mut child: Child, command: &str) {
     const NOT_FOUND: i32 = 127;
     let code = child.wait().ok().and_then(|status| status.code());
     if matches!(code, Some(NOT_ALLOWED | NOT_FOUND)) {
-        notification::show("A command didn't work", command, "dialog-warning");
+        notification::show(tr("A command didn't work"), command, "dialog-warning");
     }
 }
 

@@ -252,14 +252,14 @@ export component HueBar inherits VerticalLayout {
         spacing: 7px;
         alignment: start;
         for s in [
-            { name: "Red", color: #ff2d55 },
-            { name: "Orange", color: #ff7a1a },
-            { name: "Yellow", color: #ffd60a },
-            { name: "Green", color: #30e07a },
-            { name: "Light blue", color: #1ad1ff },
-            { name: "Blue", color: #2f6bff },
-            { name: "Purple", color: #8b5cff },
-            { name: "White", color: #ffffff },
+            { name: @tr("Red"), color: #ff2d55 },
+            { name: @tr("Orange"), color: #ff7a1a },
+            { name: @tr("Yellow"), color: #ffd60a },
+            { name: @tr("Green"), color: #30e07a },
+            { name: @tr("Light blue"), color: #1ad1ff },
+            { name: @tr("Blue"), color: #2f6bff },
+            { name: @tr("Purple"), color: #8b5cff },
+            { name: @tr("White"), color: #ffffff },
         ]: Clickable {
             width: root.swatch;
             height: root.swatch;
@@ -279,7 +279,7 @@ export component HueBar inherits VerticalLayout {
         border-radius: 11px;
         background: @linear-gradient(90deg, #f00 0%, #ff0 16.6%, #0f0 33.3%, #0ff 50%, #00f 66.6%, #f0f 83.3%, #f00 100%);
         accessible-role: slider;
-        accessible-label: "Hue";
+        accessible-label: @tr("Hue");
         accessible-value: round(root.color.to-hsv().hue);
         accessible-action-increment => { step(5); }
         accessible-action-decrement => { step(-5); }
@@ -326,7 +326,7 @@ export component HueBar inherits VerticalLayout {
 
     code := Field {
         height: 32px;
-        placeholder: "Colour code";
+        placeholder: @tr("Colour code");
         text: ColorCodes.write(root.color);
         edited(t) => { if ColorCodes.is-valid(t) { root.picked(ColorCodes.read(t)); } }
         accepted => { self.text = ColorCodes.write(root.color); }
@@ -432,7 +432,7 @@ export component Slide inherits VerticalLayout {
         }
 
         if changed-here: Button {
-            text: "Reset";
+            text: @tr("Reset");
             small: true;
             clicked => { root.reset(); }
         }
@@ -454,7 +454,7 @@ export component Dial inherits VerticalLayout {
     in property <int> live;  // what the mouse uses right now, 0 = unknown
     in property <int> maximum;
     in property <color> accent;
-    in property <string> inherits-from;
+    in property <string> inherits-from; // empty for the mouse itself
     callback picked(int);
     callback reset;
     spacing: 14px;
@@ -465,7 +465,7 @@ export component Dial inherits VerticalLayout {
         alignment: start;
 
         Text {
-            text: shown == 0 ? "Unchanged" : shown;
+            text: shown == 0 ? @tr("Unchanged") : shown;
             color: Theme.text;
             font-size: 34px;
             font-weight: 800;
@@ -480,7 +480,7 @@ export component Dial inherits VerticalLayout {
     }
 
     track := Track {
-        label: "Mouse DPI";
+        label: @tr("Mouse DPI");
         value-text: root.shown;
         // Squared so everyday speeds get most of the slider.
         position: root.shown == 0 ? 0 : sqrt(clamp((root.shown - 100) / (root.maximum - 100), 0, 1));
@@ -506,18 +506,18 @@ export component Dial inherits VerticalLayout {
 
         Button {
             small: true;
-            text: "Use speed from " + root.inherits-from;
+            text: root.inherits-from == "" ? @tr("Use the mouse's own speed") : @tr("Use speed from {}", root.inherits-from);
             clicked => { root.reset(); }
         }
 
         if live > 0 && live != value: Text {
-            text: "Profile: " + value;
+            text: @tr("Profile: {}", value);
             color: Theme.text-dim;
             vertical-alignment: center;
         }
     }
     if value == 0: Text {
-        text: "Uses the speed from " + root.inherits-from + ".";
+        text: root.inherits-from == "" ? @tr("Uses the mouse's own speed.") : @tr("Uses the speed from {}.", root.inherits-from);
         color: Theme.text-dim;
     }
 }

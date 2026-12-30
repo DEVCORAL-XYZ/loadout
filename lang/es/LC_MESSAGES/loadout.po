@@ -1,0 +1,473 @@
+# Written by Claude and not yet checked by a native speaker. Corrections are welcome.
+msgid ""
+msgstr ""
+"Language: es\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+
+msgid "Active now"
+msgstr "Activo ahora"
+
+msgid "When no game is running"
+msgstr "Cuando no hay ningún juego abierto"
+
+msgid "No games yet"
+msgstr "Aún no hay juegos"
+
+msgid "New profile"
+msgstr "Nuevo perfil"
+
+msgid "Import"
+msgstr "Importar"
+
+msgid "Settings"
+msgstr "Ajustes"
+
+msgid "Profile name"
+msgstr "Nombre del perfil"
+
+msgid "Use now"
+msgstr "Usar ahora"
+
+msgid "Duplicate"
+msgstr "Duplicar"
+
+msgid "Share"
+msgstr "Compartir"
+
+msgid "Delete"
+msgstr "Eliminar"
+
+msgid "All gear"
+msgstr "Todo"
+
+msgid "Waiting for your password…"
+msgstr "Esperando tu contraseña…"
+
+msgid "Loadout needs your permission to use your Logitech gear."
+msgstr "Loadout necesita tu permiso para usar tus dispositivos Logitech."
+
+msgid "No Logitech G gear found. Plug something in and it'll show up here."
+msgstr "No se ha encontrado ningún dispositivo Logitech G. Conecta uno y aparecerá aquí."
+
+msgid "Looking for Logitech gear…"
+msgstr "Buscando dispositivos Logitech…"
+
+msgid "Allow"
+msgstr "Permitir"
+
+msgid "Lighting"
+msgstr "Iluminación"
+
+msgid "Default"
+msgstr "Normal"
+
+msgid "Shared"
+msgstr "Común"
+
+msgid "Solid"
+msgstr "Fijo"
+
+msgid "Breathe"
+msgstr "Respirar"
+
+msgid "Cycle"
+msgstr "Ciclo"
+
+msgid "Off"
+msgstr "Apagado"
+
+msgid "Wave"
+msgstr "Ola"
+
+msgid "Ripple"
+msgstr "Ondas"
+
+msgid "Keeps the lighting saved on your devices."
+msgstr "Mantiene la iluminación guardada en tus dispositivos."
+
+msgid "Uses the same lighting as {}."
+msgstr "Usa la misma iluminación que {}."
+
+msgid "Follows the lighting set for all your gear."
+msgstr "Sigue la iluminación elegida para todos tus dispositivos."
+
+msgid "Brightness"
+msgstr "Brillo"
+
+msgid "Key lights"
+msgstr "Luz de las teclas"
+
+msgid "Colour single keys"
+msgstr "Colorear teclas sueltas"
+
+msgid "Single keys: {}"
+msgstr "Teclas sueltas: {}"
+
+msgid "Mouse speed"
+msgstr "Velocidad del ratón"
+
+msgid "Equaliser"
+msgstr "Ecualizador"
+
+msgid "Loadout can't change the equaliser on this headset."
+msgstr "Loadout no puede cambiar el ecualizador de estos auriculares."
+
+msgid "Turn the headset on to change its sound."
+msgstr "Enciende los auriculares para cambiar su sonido."
+
+msgid "Flat"
+msgstr "Plano"
+
+msgid "Bass"
+msgstr "Graves"
+
+msgid "Footsteps"
+msgstr "Pasos"
+
+msgid "Voice"
+msgstr "Voz"
+
+msgid "Reset"
+msgstr "Restablecer"
+
+msgid "Headset"
+msgstr "Auriculares"
+
+msgid "Hear headset mic"
+msgstr "Oír mi micrófono"
+
+msgid "Turn off after (minutes)"
+msgstr "Apagar tras (minutos)"
+
+msgid "Never"
+msgstr "Nunca"
+
+msgid "Firmware"
+msgstr "Firmware"
+
+msgid "About"
+msgstr "Información"
+
+msgid "Battery"
+msgstr "Batería"
+
+msgid "Polling rate"
+msgstr "Tasa de sondeo"
+
+msgid "Games"
+msgstr "Juegos"
+
+msgid "This profile is used whenever none of your games are running."
+msgstr "Este perfil se usa siempre que no haya ningún juego abierto."
+
+msgid "Add a game and this profile turns on when it starts."
+msgstr "Añade un juego y este perfil se activará al abrirlo."
+
+msgid "Remove"
+msgstr "Quitar"
+
+msgid "Add game"
+msgstr "Añadir juego"
+
+msgid "Commands"
+msgstr "Comandos"
+
+msgid "Commands: on"
+msgstr "Comandos: sí"
+
+msgid "Deleted {}"
+msgstr "{}: eliminado"
+
+msgid "Playing {}"
+msgstr "Jugando a {}"
+
+msgid "No game running"
+msgstr "Ningún juego abierto"
+
+msgid "Undo"
+msgstr "Deshacer"
+
+msgid "Add a game"
+msgstr "Añadir un juego"
+
+msgid "Search, or type a program name"
+msgstr "Busca o escribe el nombre de un programa"
+
+msgid "Looking for your games…"
+msgstr "Buscando tus juegos…"
+
+msgid "No installed games found. Open the game and search for its name."
+msgstr "No se han encontrado juegos instalados. Abre el juego y busca su nombre."
+
+msgid "Not in your library. If the game is open, its program shows up here."
+msgstr "No está en tu biblioteca. Si el juego está abierto, su programa aparece aquí."
+
+msgid "Cancel"
+msgstr "Cancelar"
+
+msgid "Add “{}”"
+msgstr "Añadir «{}»"
+
+msgid "Single keys for {}"
+msgstr "Teclas sueltas de {}"
+
+msgid "Pick a colour, then click the keys that should have it. Click again to take it off."
+msgstr "Elige un color y haz clic en las teclas que deban tenerlo. Haz clic otra vez para quitarlo."
+
+msgid "Set this keyboard's lighting to Solid first. Waves and other effects would cover single keys."
+msgstr "Pon primero la iluminación de este teclado en Fijo. Las olas y otros efectos taparían las teclas sueltas."
+
+msgid "Arrows"
+msgstr "Flechas"
+
+msgid "Numbers"
+msgstr "Números"
+
+msgid "F keys"
+msgstr "Teclas F"
+
+msgid "Clear all"
+msgstr "Quitar todo"
+
+msgid "Done"
+msgstr "Listo"
+
+msgid "Commands for {}"
+msgstr "Comandos de {}"
+
+msgid "Open another program or change something as you play, like starting OBS. These stay on this computer when you share the profile."
+msgstr "Abre otro programa o cambia algo mientras juegas, como iniciar OBS. Se quedan en este equipo cuando compartes el perfil."
+
+msgid "When the game starts"
+msgstr "Cuando empieza el juego"
+
+msgid "When it closes"
+msgstr "Cuando se cierra"
+
+msgid "Try it"
+msgstr "Probar"
+
+msgid "For example: obs --startreplaybuffer"
+msgstr "Por ejemplo: obs --startreplaybuffer"
+
+msgid "For example: pkill obs"
+msgstr "Por ejemplo: pkill obs"
+
+msgid "Save"
+msgstr "Guardar"
+
+msgid "Share {}"
+msgstr "Compartir {}"
+
+msgid "Send this to a friend, and they can add it with Import."
+msgstr "Envíaselo a otra persona y podrá añadirlo con Importar."
+
+msgid "Copy"
+msgstr "Copiar"
+
+msgid "Copied"
+msgstr "Copiado"
+
+msgid "Import a profile"
+msgstr "Importar un perfil"
+
+msgid "Paste a shared profile here"
+msgstr "Pega aquí un perfil compartido"
+
+msgid "Switch profiles when a game starts"
+msgstr "Cambiar de perfil al empezar un juego"
+
+msgid "Fade from one colour to the next"
+msgstr "Pasar de un color a otro poco a poco"
+
+msgid "Put my lighting back when another app changes it"
+msgstr "Recuperar mi iluminación si otra app la cambia"
+
+msgid "Start when I log in"
+msgstr "Abrir al iniciar sesión"
+
+msgid "Tell me when a battery is low"
+msgstr "Avisarme si queda poca batería"
+
+msgid "Pulse the keyboard orange when a battery is low"
+msgstr "Teclado naranja si queda poca batería"
+
+msgid "Turn the keyboard red while my mic is muted"
+msgstr "Teclado rojo mientras mi micrófono esté silenciado"
+
+msgid "Ask GitHub about new versions once a day"
+msgstr "Buscar versiones nuevas en GitHub una vez al día"
+
+msgid "Something not working, or tried new gear? A report says what your devices can do. It leaves out serial numbers."
+msgstr "¿Algo no funciona o has probado un dispositivo nuevo? Un informe dice lo que pueden hacer. No incluye números de serie."
+
+msgid "Copied. Now paste it into the form."
+msgstr "Copiado. Ahora pégalo en el formulario."
+
+msgid "Copy device report"
+msgstr "Copiar informe"
+
+msgid "Copy again"
+msgstr "Copiar otra vez"
+
+msgid "Open the form"
+msgstr "Abrir el formulario"
+
+msgid "Loadout {} is out. You have {}."
+msgstr "Ya está Loadout {}. Tienes la {}."
+
+msgid "Get it"
+msgstr "Obtener"
+
+msgid "Red"
+msgstr "Rojo"
+
+msgid "Orange"
+msgstr "Naranja"
+
+msgid "Yellow"
+msgstr "Amarillo"
+
+msgid "Green"
+msgstr "Verde"
+
+msgid "Light blue"
+msgstr "Azul claro"
+
+msgid "Blue"
+msgstr "Azul"
+
+msgid "Purple"
+msgstr "Morado"
+
+msgid "White"
+msgstr "Blanco"
+
+msgid "Hue"
+msgstr "Tono"
+
+msgid "Colour code"
+msgstr "Código de color"
+
+msgid "Unchanged"
+msgstr "Sin cambios"
+
+msgid "Mouse DPI"
+msgstr "DPI del ratón"
+
+msgid "Use speed from {}"
+msgstr "Usar la velocidad de {}"
+
+msgid "Use the mouse's own speed"
+msgstr "Usar la velocidad del ratón"
+
+msgid "Uses the speed from {}."
+msgstr "Usa la velocidad de {}."
+
+msgid "Uses the mouse's own speed."
+msgstr "Usa la velocidad del propio ratón."
+
+msgid "Profile: {}"
+msgstr "Perfil: {}"
+
+msgid "Desktop"
+msgstr "Escritorio"
+
+msgid "Imported profile"
+msgstr "Perfil importado"
+
+msgid "a profile without a name"
+msgstr "un perfil sin nombre"
+
+msgid "this isn't a Loadout profile"
+msgstr "esto no es un perfil de Loadout"
+
+msgid "Sorry, {}."
+msgstr "Lo siento: {}."
+
+msgid "That didn't work: {}."
+msgstr "No ha funcionado: {}."
+
+msgid "you're not allowed to do this, or nothing could ask for a password"
+msgstr "no tienes permiso, o nada pudo pedir la contraseña"
+
+msgid "Couldn't look: {}."
+msgstr "No se ha podido mirar: {}."
+
+msgid "curl isn't installed"
+msgstr "curl no está instalado"
+
+msgid "GitHub couldn't be reached"
+msgstr "no se pudo conectar con GitHub"
+
+msgid "GitHub gave an odd answer"
+msgstr "GitHub dio una respuesta extraña"
+
+msgid "Loadout {} is out"
+msgstr "Ya está Loadout {}"
+
+msgid "Open Settings in Loadout to get it."
+msgstr "Abre los Ajustes de Loadout para obtenerlo."
+
+msgid "Moved {0} here from {1}"
+msgstr "{0}: movido aquí desde {1}"
+
+msgid "Couldn't change starting when you log in: {}"
+msgstr "No se ha podido cambiar el inicio automático: {}"
+
+msgid "Off or asleep"
+msgstr "Apagado o en reposo"
+
+msgid "Open Loadout"
+msgstr "Abrir Loadout"
+
+msgid "Quit"
+msgstr "Salir"
+
+msgid "Can't tell if your mic is muted: {}"
+msgstr "No se puede saber si tu micrófono está silenciado: {}"
+
+msgid "Could not save your profiles: {}"
+msgstr "No se han podido guardar tus perfiles: {}"
+
+msgid "The keyboard is red because your mic is muted"
+msgstr "El teclado está rojo porque tu micrófono está silenciado"
+
+msgid "The keyboard is orange because the {} battery is low"
+msgstr "El teclado está naranja porque queda poca batería: {}"
+
+msgid "{0} can't play your voice back: {1}"
+msgstr "{0} no puede reproducir tu voz: {1}"
+
+msgid "{} battery is low"
+msgstr "{}: batería baja"
+
+msgid "{}% left. Time to plug it in."
+msgstr "Queda un {} %. Toca cargarla."
+
+msgid "PipeWire's tools are not installed"
+msgstr "las herramientas de PipeWire no están instaladas"
+
+msgid "PipeWire is not running"
+msgstr "PipeWire no está en marcha"
+
+msgid "its mic was not found"
+msgstr "no se ha encontrado su micrófono"
+
+msgid "WirePlumber's wpctl isn't installed"
+msgstr "wpctl de WirePlumber no está instalado"
+
+msgid "A command didn't work"
+msgstr "Un comando no ha funcionado"
+
+msgid "Your saved profiles couldn't be read, so Loadout started fresh. The old file is {}"
+msgstr "No se han podido leer tus perfiles guardados, así que Loadout empieza de cero. El archivo antiguo es {}"
+
+msgid "Loadout had to stop"
+msgstr "Loadout ha tenido que cerrarse"
+
+msgid "Sorry, that's a bug. Open it again to carry on."
+msgstr "Lo siento, es un error. Ábrelo de nuevo para continuar."
+
+msgid "Loadout can't start"
+msgstr "Loadout no puede abrirse"

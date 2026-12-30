@@ -1,5 +1,6 @@
 //! Asks for permission to use Logitech devices, by installing our udev rule.
 
+use crate::lang::tr;
 use anyhow::{Context, Result, bail, ensure};
 use std::io::Write;
 use std::process::{Command, Stdio};
@@ -27,7 +28,9 @@ pub fn ask() -> Result<bool> {
     drop(input);
     match child.wait()?.code() {
         Some(126) => return Ok(false),
-        Some(127) => bail!("you're not allowed to do this, or nothing could ask for a password"),
+        Some(127) => bail!(tr(
+            "you're not allowed to do this, or nothing could ask for a password"
+        )),
         code => ensure!(code == Some(0), "the rule could not be installed"),
     }
     Ok(true)

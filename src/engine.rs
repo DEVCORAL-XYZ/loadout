@@ -5,6 +5,7 @@ use crate::commands;
 use crate::config::{Config, Lighting, Target};
 use crate::games::{self, Game, Process};
 use crate::hidpp::{self, Battery, Device, Effect, EqualizerInfo, Heard, KeyColors, Kind, Setting};
+use crate::lang::{fill, tr};
 use crate::mic::{self, OpenMic};
 use crate::originals::{self, Original, Originals};
 use crate::report;
@@ -499,8 +500,8 @@ impl Engine {
                 }
                 Ok(Msg::Muted(muted)) => {
                     let problem = muted.as_ref().err();
-                    self.mic_error =
-                        problem.map(|e| format!("Can't tell if your mic is muted: {e:#}"));
+                    self.mic_error = problem
+                        .map(|e| fill("Can't tell if your mic is muted: {}", &[&format!("{e:#}")]));
                     self.mic_muted = muted.unwrap_or(false);
                 }
                 Ok(Msg::Describe(answer)) => curious.push(answer),
@@ -513,7 +514,7 @@ impl Engine {
             let result = config.save();
             self.save_error = result
                 .err()
-                .map(|e| format!("Could not save your profiles: {e:#}"));
+                .map(|e| fill("Could not save your profiles: {}", &[&format!("{e:#}")]));
             let _ = self.mic_watch.send(config.mic_light);
             self.config = config;
         }
@@ -642,7 +643,7 @@ impl Engine {
             return None;
         }
         if self.config.mic_light && self.mic_muted {
-            let reason = "The keyboard is red because your mic is muted";
+            let reason = tr("The keyboard is red because your mic is muted");
             return Some(((Effect::Static, RED), reason.into()));
         }
         let mut slots = self.slots.iter();
@@ -650,7 +651,10 @@ impl Engine {
         let low = slots.find(|s| s.online && self.battery_watch.is_low(&s.dev.name))?;
         let name = short_name(&low.dev.name);
         self.config.battery_light.then(|| {
-            let reason = format!("The keyboard is orange because the {name} battery is low");
+            let reason = fill(
+                "The keyboard is orange because the {} battery is low",
+                &[&name],
+            );
             ((Effect::Breathe, ORANGE), reason)
         })
     }
@@ -705,7 +709,10 @@ impl Engine {
             }
             if let Err(e) = slot.keep_mic_open(&target) {
                 let name = short_name(&slot.dev.name);
-                notice = Some(format!("{name} can't play your voice back: {e:#}"));
+                notice = Some(fill(
+                    "{0} can't play your voice back: {1}",
+                    &[&name, &format!("{e:#}")],
+                ));
             }
         }
         self.save_originals();

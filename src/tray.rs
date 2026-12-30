@@ -1,5 +1,6 @@
 //! System tray icon.
 
+use crate::lang::{fill, tr};
 use crate::ui::{self, App};
 use ksni::blocking::{Handle, TrayMethods};
 use ksni::menu::{RadioGroup, RadioItem, StandardItem};
@@ -129,12 +130,12 @@ impl ksni::Tray for Tray {
             items.push(ksni::MenuItem::Separator);
         }
         let open = StandardItem {
-            label: "Open Loadout".into(),
+            label: tr("Open Loadout").into(),
             activate: Box::new(|tray: &mut Self, _| ui::show_window(&tray.window)),
             ..Default::default()
         };
         let quit = StandardItem {
-            label: "Quit".into(),
+            label: tr("Quit").into(),
             activate: Box::new(|_, _| {
                 let _ = slint::quit_event_loop();
             }),
@@ -148,7 +149,7 @@ impl ksni::Tray for Tray {
 impl Status {
     /// The running game, then each battery.
     fn summary(&self) -> Vec<String> {
-        let playing = self.game.iter().map(|game| format!("Playing {game}"));
+        let playing = self.game.iter().map(|game| fill("Playing {}", &[game]));
         playing.chain(self.batteries.iter().cloned()).collect()
     }
 }

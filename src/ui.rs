@@ -9,6 +9,7 @@ use crate::engine::{GearInfo, Msg, Snapshot};
 use crate::games::{self, Game};
 use crate::hidpp::{Effect, KeyColors, Kind, Setting};
 use crate::keys;
+use crate::lang::{self, fill, tr};
 use crate::notification;
 use crate::remote;
 use crate::tray::{self, Tray};
@@ -42,8 +43,6 @@ const EQUALIZER_PRESETS: [[i8; 10]; 4] = [
     [-4, -3, -2, 0, 1, 3, 4, 4, 2, 0], // Footsteps
     [-3, -2, 0, 2, 3, 3, 2, 1, 0, -1], // Voice
 ];
-
-const NEW_PROFILE: &str = "New profile";
 
 /// Given to new profiles in turn.
 const PROFILE_COLORS: [[u8; 3]; 6] = [
@@ -135,7 +134,9 @@ fn ask_for_access(app: &App, engine: Option<Sender<Msg>>) {
         if let (Ok(true), Some(engine)) = (&result, engine) {
             let _ = engine.send(Msg::Retry);
         }
-        let error = result.err().map(|e| format!("That didn't work: {e:#}."));
+        let error = result
+            .err()
+            .map(|e| fill("That didn't work: {}.", &[&format!("{e:#}")]));
         let _ = window.upgrade_in_event_loop(move |app| {
             app.set_asking(false);
             app.set_access_error(error.unwrap_or_default().into());
@@ -202,6 +203,7 @@ impl State {
         STATE.with(|shared| {
             let _ = shared.set(state.clone());
         });
+        lang::apply_to_window();
         app.set_version(env!("CARGO_PKG_VERSION").into());
         app.set_eq_levels(state.equalizer.clone().into());
         app.set_auto_switch(state.config.borrow().auto_switch);
@@ -298,7 +300,7 @@ impl State {
     fn add_profile(&self, app: &App) {
         let count = self.config.borrow().profiles.len();
         let profile = Profile {
-            name: NEW_PROFILE.into(),
+            name: tr("New profile").into(),
             color: PROFILE_COLORS[(count - 1) % PROFILE_COLORS.len()],
             effect: Some(Effect::Static),
             dpi: None,
@@ -358,7 +360,7 @@ impl State {
                 self.send_config();
                 app.set_importing(false);
             }
-            Err(e) => app.set_import_error(format!("Sorry, {e}.").into()),
+            Err(e) => app.set_import_error(fill("Sorry, {}.", &[&e]).into()),
         }
     }
 
@@ -395,7 +397,7 @@ impl State {
             let mut config = self.config.borrow_mut();
             let profile = config.profiles.remove(selected);
             let name = Some(profile.name.as_str()).filter(|n| !n.trim().is_empty());
-            app.set_deleted(name.unwrap_or("a profile without a name").into());
+            app.set_deleted(name.unwrap_or(tr("a profile without a name")).into());
             self.deleted.replace(Some((selected, profile)));
             if config.manual == selected {
                 config.manual = 0;
@@ -504,7 +506,7 @@ impl State {
         let problem = found
             .as_ref()
             .err()
-            .map(|e| format!("Couldn't look: {e:#}."));
+            .map(|e| fill("Couldn't look: {}.", &[&format!("{e:#}")]));
         app.set_update_error(problem.unwrap_or_default().into());
         let Ok(Some(version)) = found else {
             return;
@@ -514,8 +516,8 @@ impl State {
             self.config.borrow_mut().known_version = version.clone();
             self.send_config();
             std::thread::spawn(move || {
-                let title = format!("Loadout {version} is out");
-                notification::show(&title, "Open Settings in Loadout to get it.", "loadout");
+                let title = fill("Loadout {} is out", &[&version]);
+                notification::show(&title, tr("Open Settings in Loadout to get it."), "loadout");
             });
         }
     }
@@ -575,7 +577,7 @@ impl State {
             .unwrap_or_else(|| Game::from_program(name.trim()));
         self.take_from_others(app, &game);
         self.edit_profile(app, |p| {
-            if p.name == NEW_PROFILE && p.games.is_empty() {
+            if p.name == tr("New profile") && p.games.is_empty() {
                 p.name = game.name.clone();
             }
             if !p.games.contains(&game) {
@@ -593,7 +595,7 @@ impl State {
             if i != selected && profile.games.contains(game) {
                 profile.games.retain(|g| g != game);
                 self.profiles.set_row_data(i, (&*profile).into());
-                let news = format!("Moved {} here from {}", game.name, profile.name);
+                let news = fill("Moved {0} here from {1}", &[&game.name, &profile.name]);
                 app.set_news(news.into());
             }
         }
@@ -847,7 +849,13 @@ fn connect_callbacks(app: &App, state: &Rc<State>) {
     });
     on!(on_set_start_on_login, |app, _state, on| {
         if let Err(e) = autostart::set(on) {
-            app.set_news(format!("Couldn't change starting when you log in: {e:#}").into());
+            app.set_news(
+                fill(
+                    "Couldn't change starting when you log in: {}",
+                    &[&format!("{e:#}")],
+                )
+                .into(),
+            );
         }
         app.set_start_on_login(autostart::is_on());
     });
@@ -1008,7 +1016,7 @@ impl From<&GearInfo> for Gear {
         let battery = gear.battery.map(|b| b.to_string());
         let dpi = gear.value(Setting::Dpi).map(|dpi| format!("{dpi} DPI"));
         let status = match (battery, dpi) {
-            _ if !gear.online => "Off or asleep".into(),
+            _ if !gear.online => tr("Off or asleep").into(),
             (Some(battery), Some(dpi)) => format!("{battery}, {dpi}"),
             (battery, dpi) => battery.or(dpi).unwrap_or_default(),
         };

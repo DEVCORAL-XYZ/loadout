@@ -2,6 +2,7 @@
 
 use crate::games::{Game, Process};
 use crate::hidpp::{Effect, KeyColors, Setting};
+use crate::lang::{fill, tr};
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -66,12 +67,12 @@ impl Profile {
     pub fn from_text(text: &str) -> Result<Self> {
         let text = text.trim_matches(|c: char| c.is_whitespace() || c == '`');
         let mut profile: Self =
-            serde_json::from_str(text).context("this isn't a Loadout profile")?;
+            serde_json::from_str(text).context(tr("this isn't a Loadout profile"))?;
         profile.commands = Commands::default(); // never run what a stranger sent
         let name = profile.name.split_whitespace().collect::<Vec<_>>();
         profile.name = name.join(" ").chars().take(60).collect();
         if profile.name.is_empty() {
-            profile.name = "Imported profile".into();
+            profile.name = tr("Imported profile").into();
         }
         Ok(profile)
     }
@@ -120,7 +121,7 @@ pub struct Config {
 impl Default for Config {
     fn default() -> Self {
         let desktop = Profile {
-            name: "Desktop".into(),
+            name: tr("Desktop").into(),
             color: [0x7C, 0x5C, 0xFF],
             effect: None,
             dpi: None,
@@ -188,9 +189,9 @@ impl Config {
                 let aside = path.with_extension("json.damaged");
                 fs::rename(path, &aside)
                     .with_context(|| format!("cannot move {}", path.display()))?;
-                let warning = format!(
+                let warning = fill(
                     "Your saved profiles couldn't be read, so Loadout started fresh. The old file is {}",
-                    aside.display()
+                    &[&aside.display()],
                 );
                 Ok((Self::default(), Some(warning)))
             }
