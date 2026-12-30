@@ -49,6 +49,10 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.3.0" date="2026-12-30">
+      <description><p>Solid colours fade from one to the next when the profile changes.</p></description>
+      <url>https://github.com/DEVCORAL-XYZ/loadout/releases/tag/v0.3.0</url>
+    </release>
     <release version="0.2.0" date="2026-12-30">
       <description><p>Copy a device report from Settings to paste into a bug report.</p></description>
       <url>https://github.com/DEVCORAL-XYZ/loadout/releases/tag/v0.2.0</url>

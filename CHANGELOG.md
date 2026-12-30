@@ -1,6 +1,6 @@
 # What's changed
 
-## Not released yet
+## 0.3.0, 30 December 2026
 
 - Solid colours fade from one to the next when the profile changes, instead of
   snapping. Mouse speed still changes straight away. You can turn it off in Settings

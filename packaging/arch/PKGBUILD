@@ -1,6 +1,6 @@
 # Maintainer: DevCoral <185698885+DEVCORAL-XYZ@users.noreply.github.com>
 pkgname=loadout
-pkgver=0.2.0
+pkgver=0.3.0
 pkgrel=1
 pkgdesc='Automatic per-game profiles for Logitech G gear'
 arch=(x86_64 aarch64)
