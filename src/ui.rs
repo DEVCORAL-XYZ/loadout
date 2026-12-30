@@ -3,7 +3,8 @@
 use crate::access;
 use crate::autostart;
 use crate::battery;
-use crate::config::{Config, DeviceSettings, Lighting, Profile, Target};
+use crate::commands;
+use crate::config::{Commands, Config, DeviceSettings, Lighting, Profile, Target};
 use crate::engine::{GearInfo, Msg, Snapshot};
 use crate::games::{self, Game};
 use crate::hidpp::{Effect, Kind, Setting};
@@ -272,6 +273,7 @@ impl State {
             dpi: None,
             games: vec![],
             devices: BTreeMap::new(),
+            commands: Commands::default(),
         };
         self.insert_profile(app, count, profile);
     }
@@ -750,6 +752,16 @@ fn connect_callbacks(app: &App, state: &Rc<State>) {
         });
     });
 
+    on!(on_set_commands, |app, state, start, end| {
+        state.edit_profile(app, |p| {
+            p.commands = Commands {
+                start: start.trim().into(),
+                end: end.trim().into(),
+            };
+        });
+    });
+    app.on_try_command(|command| commands::run(&command, ""));
+
     on!(on_toggle_kind, |app, state, kind| {
         state.toggle_kind(app, kind);
     });
@@ -843,6 +855,8 @@ impl From<&Profile> for UiProfile {
             effect: to_effect_index(profile.effect),
             dpi: profile.dpi.unwrap_or(0).into(),
             games: names(profile.games.iter()),
+            on_start: profile.commands.start.as_str().into(),
+            on_end: profile.commands.end.as_str().into(),
         }
     }
 }

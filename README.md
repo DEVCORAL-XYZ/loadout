@@ -24,6 +24,7 @@ goes back to how it was.
 - Fades from one solid colour to the next as a game starts
 - Finds your Steam, Heroic (Epic, GOG, Amazon), Lutris, Flatpak and desktop games,
   and Minecraft. Anything else, just type the program's name
+- Runs a command when a game starts and another when it closes, like opening OBS
 - Lets each device have its own settings, like keyboard brightness, or the
   equaliser, sidetone and auto-off on a headset
 - Shows DPI and battery live, plus firmware versions
@@ -122,6 +123,8 @@ In bash, zsh and fish, Tab fills in the names for you.
   only plays your voice back while something is using its mic, so Loadout holds it
   open and throws the audio away. Nothing is recorded. It needs `pw-dump` and
   `pw-record` from PipeWire.
+- **Shared profiles can't run anything.** Commands are left out when you share a
+  profile, and ignored in any you import.
 - **You can see the polling rate but not change it.** The G502 refuses unless you
   switch it into a mode that breaks the function keys on the G915.
 - **No firmware updates, on purpose.** A bad one can kill a device.

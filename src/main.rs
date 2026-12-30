@@ -3,6 +3,7 @@
 mod access;
 mod autostart;
 mod battery;
+mod commands;
 mod config;
 mod engine;
 mod games;

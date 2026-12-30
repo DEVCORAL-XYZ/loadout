@@ -26,6 +26,8 @@ export struct UiProfile {
     effect: int, // see Effects
     dpi: int,    // 0 leaves the mouse alone
     games: [string],
+    on-start: string, // commands
+    on-end: string,
 }
 
 export struct Gear {
@@ -209,7 +211,15 @@ export component App inherits Window {
     default-font-family: Theme.font;
 
     in property <[UiProfile]> profiles: [
-        { name: "Desktop", color: #7c5cff, effect: Effects.solid, dpi: 1600, games: [] },
+        {
+            name: "Desktop",
+            color: #7c5cff,
+            effect: Effects.solid,
+            dpi: 1600,
+            games: [],
+            on-start: "",
+            on-end: ""
+        },
     ];
     in property <[Gear]> gear: [];
     in property <[string]> library: [];
@@ -241,7 +251,8 @@ export component App inherits Window {
     in-out property <string> report;
     property <bool> settings-open;
     property <bool> picking;
-    property <bool> dialog-open: picking || settings-open || importing || shared != "";
+    property <bool> scripting; // the commands window is open
+    property <bool> dialog-open: picking || scripting || settings-open || importing || shared != "";
     property <UiProfile> current: profiles[selected];
 
     public function reset-name() { name-input.text = current.name; }
@@ -289,6 +300,8 @@ export component App inherits Window {
     callback search-library(string);
     callback add-game(string);
     callback remove-game(int);
+    callback set-commands(string, string);
+    callback try-command(string);
 
     // What the drawings show.
     // Seconds into the five second lighting animations. Stepped by a timer, because
@@ -831,9 +844,19 @@ export component App inherits Window {
                                     }
                                 }
                             }
-                            if root.selected != 0: Button {
-                                text: "Add game";
-                                clicked => { root.open-library(); root.picking = true; }
+                            if root.selected != 0: HorizontalLayout {
+                                spacing: 8px;
+
+                                Button {
+                                    text: "Add game";
+                                    horizontal-stretch: 1;
+                                    clicked => { root.open-library(); root.picking = true; }
+                                }
+
+                                Button {
+                                    text: root.current.on-start + root.current.on-end == "" ? "Commands" : "Commands: on";
+                                    clicked => { root.scripting = true; }
+                                }
                             }
                         }
                     }
@@ -926,6 +949,106 @@ export component App inherits Window {
                 primary: root.library.length == 0;
                 accent: root.base;
                 clicked => { root.add-game(search.text); root.picking = false; }
+            }
+        }
+    }
+
+    if root.scripting: Dialog {
+        title: "Commands for " + root.current.name;
+        has-field: true;
+        panel-height: 370px;
+        function save() { root.set-commands(at-start.text, at-end.text); root.scripting = false; }
+        closed => { root.scripting = false; }
+
+        Text {
+            text: "Open another program or change something as you play, like starting OBS. These stay on this computer when you share the profile.";
+            color: Theme.text-dim;
+            wrap: word-wrap;
+        }
+
+        VerticalLayout {
+            spacing: 8px;
+
+            HorizontalLayout {
+                height: 26px;
+
+                Text {
+                    text: "When the game starts";
+                    accessible-role: none; // the box says it
+                    color: Theme.text;
+                    font-weight: 600;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                }
+
+                if at-start.text != "": Button {
+                    text: "Try it";
+                    small: true;
+                    clicked => { root.try-command(at-start.text); }
+                }
+            }
+
+            at-start := Field {
+                label: "When the game starts";
+                placeholder: "For example: obs --startreplaybuffer";
+                init => { self.text = root.current.on-start; self.focus-input(); }
+                accepted => { save(); }
+                cancelled => { root.scripting = false; }
+            }
+        }
+
+        VerticalLayout {
+            spacing: 8px;
+
+            HorizontalLayout {
+                height: 26px;
+
+                Text {
+                    text: "When it closes";
+                    accessible-role: none; // the box says it
+                    color: Theme.text;
+                    font-weight: 600;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                }
+
+                if at-end.text != "": Button {
+                    text: "Try it";
+                    small: true;
+                    clicked => { root.try-command(at-end.text); }
+                }
+            }
+
+            at-end := Field {
+                label: "When it closes";
+                placeholder: "For example: pkill obs";
+                init => { self.text = root.current.on-end; }
+                accepted => { save(); }
+                cancelled => { root.scripting = false; }
+            }
+        }
+
+        Rectangle {
+            vertical-stretch: 1;
+        }
+
+        HorizontalLayout {
+            spacing: 10px;
+
+            Rectangle {
+                horizontal-stretch: 1;
+            }
+
+            Button {
+                text: "Cancel";
+                clicked => { root.scripting = false; }
+            }
+
+            Button {
+                text: "Save";
+                primary: true;
+                accent: root.base;
+                clicked => { save(); }
             }
         }
     }

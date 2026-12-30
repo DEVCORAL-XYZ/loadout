@@ -406,3 +406,18 @@ fn a_device_report_can_be_copied() {
     mock_elapsed_time(Duration::from_millis(1));
     assert!(window.find("Open the form").is_some());
 }
+
+#[test]
+fn a_profile_can_run_commands() {
+    let window = Window::open();
+    window.press("Commands");
+    window.write("When the game starts", " obs ");
+    window.write("When it closes", "pkill obs");
+    window.press("Save");
+    assert_eq!(window.profile().commands.start, "obs");
+    assert_eq!(window.profile().commands.end, "pkill obs");
+    window.press("Commands: on");
+    window.write("When the game starts", "nope");
+    window.press("Cancel");
+    assert_eq!(window.profile().commands.start, "obs");
+}

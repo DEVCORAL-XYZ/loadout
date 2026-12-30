@@ -1,5 +1,11 @@
 # What's changed
 
+## Not released yet
+
+- Run a command when a game starts, and another when it closes. Press Commands on a
+  profile's page to set them. They stay on your computer when you share a profile, and
+  importing one never brings any in
+
 ## 0.3.0, 30 December 2026
 
 - Solid colours fade from one to the next when the profile changes, instead of

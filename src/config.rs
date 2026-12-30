@@ -21,6 +21,22 @@ pub struct Profile {
     /// Exceptions for single devices, by full device name.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub devices: BTreeMap<String, DeviceSettings>,
+    #[serde(default, skip_serializing_if = "Commands::is_empty")]
+    pub commands: Commands,
+}
+
+/// Shell commands to run as a profile's game starts and closes.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Commands {
+    pub start: String,
+    pub end: String,
+}
+
+impl Commands {
+    fn is_empty(&self) -> bool {
+        *self == Self::default()
+    }
 }
 
 /// Anything missing here follows the rest of the profile.
@@ -33,9 +49,14 @@ pub struct DeviceSettings {
 }
 
 impl Profile {
-    /// One line of text that can be sent to someone else.
+    /// One line of text that can be sent to someone else. Leaves out the commands, as
+    /// they're about this computer.
     pub fn to_text(&self) -> String {
-        serde_json::to_string(self).unwrap_or_default()
+        let profile = Self {
+            commands: Commands::default(),
+            ..self.clone()
+        };
+        serde_json::to_string(&profile).unwrap_or_default()
     }
 
     /// Reads what [`Profile::to_text`] wrote, forgiving what chat apps add around it.
@@ -43,6 +64,7 @@ impl Profile {
         let text = text.trim_matches(|c: char| c.is_whitespace() || c == '`');
         let mut profile: Self =
             serde_json::from_str(text).context("this isn't a Loadout profile")?;
+        profile.commands = Commands::default(); // never run what a stranger sent
         let name = profile.name.split_whitespace().collect::<Vec<_>>();
         profile.name = name.join(" ").chars().take(60).collect();
         if profile.name.is_empty() {
@@ -88,6 +110,7 @@ impl Default for Config {
             dpi: None,
             games: vec![],
             devices: BTreeMap::new(),
+            commands: Commands::default(),
         };
         Config {
             auto_switch: true,
@@ -221,6 +244,16 @@ mod tests {
         profile.games.push(Game::from_program("quake"));
         let text = profile.to_text();
         assert!(!text.contains('\n'));
+        let trap = text.replacen('{', r#"{"commands": {"start": "rm -rf ~"},"#, 1);
+        assert_eq!(Profile::from_text(&trap).unwrap(), profile);
+        let own = Profile {
+            commands: Commands {
+                start: "obs".into(),
+                ..Commands::default()
+            },
+            ..profile.clone()
+        };
+        assert_eq!(own.to_text(), text);
         assert_eq!(Profile::from_text(&text).unwrap(), profile);
         let in_chat = format!("```\n{text}\n```");
         assert_eq!(Profile::from_text(&in_chat).unwrap(), profile);

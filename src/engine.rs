@@ -1,8 +1,9 @@
 //! Background thread that owns the devices and applies the active profile.
 
 use crate::battery;
+use crate::commands;
 use crate::config::{Config, Lighting, Target};
-use crate::games::{self, Process};
+use crate::games::{self, Game, Process};
 use crate::hidpp::{self, Battery, Device, Effect, EqualizerInfo, Kind, Setting};
 use crate::mic::OpenMic;
 use crate::originals::{self, Original, Originals};
@@ -332,6 +333,7 @@ pub fn start(
         battery_watch: battery::Watch::default(),
         originals: originals::load(),
         active: 0,
+        playing: None,
     };
     (tx, std::thread::spawn(move || engine.run(publish)))
 }
@@ -359,6 +361,8 @@ struct Engine {
     originals: Originals,
     /// The profile used last time.
     active: usize,
+    /// The game that was running last time.
+    playing: Option<Game>,
 }
 
 /// How long the computer has been asleep since it was turned on.
@@ -399,6 +403,7 @@ impl Engine {
                 publish(snapshot);
             }
         }
+        self.run_commands(None);
         for slot in &mut self.slots {
             slot.restore();
         }
@@ -548,10 +553,30 @@ impl Engine {
         }
     }
 
+    /// Runs what the last game's profile wants at the end, and this one's at the start.
+    fn run_commands(&mut self, game: Option<Game>) {
+        if self.playing == game {
+            return;
+        }
+        let last = std::mem::replace(&mut self.playing, game);
+        let profile_of = |game: &Option<Game>| {
+            let game = game.as_ref()?;
+            let mut profiles = self.config.profiles.iter();
+            profiles.position(|p| p.games.contains(game))
+        };
+        let (from, to) = (profile_of(&last), profile_of(&self.playing));
+        if from != to {
+            let commands = |i: usize| &self.config.profiles[i].commands;
+            let end = from.map_or("", |i| &commands(i).end);
+            commands::run(end, to.map_or("", |i| &commands(i).start));
+        }
+    }
+
     /// Brings every device in line with the active profile and reports the result.
     fn apply_profile(&mut self) -> Snapshot {
         let (active, game) = self.config.active(&self.processes);
-        let game = game.map(|g| g.name.clone());
+        let game = game.cloned();
+        self.run_commands(game.clone());
         if std::mem::replace(&mut self.active, active) != active && self.config.fade {
             fade(&mut self.slots, |name| self.config.target(active, name));
         }
@@ -574,7 +599,7 @@ impl Engine {
         Snapshot {
             gear: self.slots.iter().map(Slot::info).collect(),
             active,
-            game,
+            game: game.map(|g| g.name),
             notice,
             locked: self.closed.values().any(|c| c.permission_denied),
         }
@@ -825,6 +850,7 @@ mod tests {
             battery_watch: battery::Watch::default(),
             originals: Originals::new(),
             active: 0,
+            playing: None,
         };
         let (reports, seen) = channel();
         events.send(Msg::Changed("/fake".into())).unwrap(); // wakes it up
