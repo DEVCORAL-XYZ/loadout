@@ -1,6 +1,6 @@
 # What's changed
 
-## Not released yet
+## 0.7.0, 30 December 2026
 
 - Give single keys their own colour. Set a keyboard's lighting to Solid, press Colour
   single keys on its page, then click keys or pick a group such as WASD. It's for
