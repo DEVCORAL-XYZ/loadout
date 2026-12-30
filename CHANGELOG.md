@@ -1,6 +1,6 @@
 # What's changed
 
-## Not released yet
+## 0.4.0, 30 December 2026
 
 - Run a command when a game starts, and another when it closes. Press Commands on a
   profile's page to set them. They stay on your computer when you share a profile, and
