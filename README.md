@@ -121,8 +121,10 @@ In bash, zsh and fish, Tab fills in the names for you.
 
 - **Order matters.** If two games are open, the profile higher up the list wins.
   Drag profiles to move them, or use Alt with the up and down arrows.
-- **OpenRGB and Loadout can share a mouse.** Leave lighting on Default and Loadout
-  won't touch it. Otherwise your OpenRGB colours come back when the game closes.
+- **Loadout wins over OpenRGB.** If another app changes your lights while Loadout is
+  using them, Loadout puts its own back. "Put my lighting back when another app changes
+  it" in Settings turns that off. To leave the lights to OpenRGB altogether, keep
+  lighting on Default.
 - **The red keyboard follows your desktop's mute.** That's the mic picked in your sound
   settings. Muting yourself inside Discord, or with a button on the headset, doesn't
   count. It needs WirePlumber's `wpctl`, which most distros with PipeWire have.

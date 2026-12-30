@@ -207,6 +207,7 @@ impl State {
         app.set_auto_switch(state.config.borrow().auto_switch);
         app.set_battery_notices(state.config.borrow().battery_notices);
         app.set_fade(state.config.borrow().fade);
+        app.set_keep_lighting(state.config.borrow().keep_lighting);
         app.set_updates(state.config.borrow().updates);
         app.set_mic_light(state.config.borrow().mic_light);
         app.set_battery_light(state.config.borrow().battery_light);
@@ -463,6 +464,11 @@ impl State {
 
     fn set_auto(&self, on: bool) {
         self.config.borrow_mut().auto_switch = on;
+        self.send_config();
+    }
+
+    fn set_keep_lighting(&self, on: bool) {
+        self.config.borrow_mut().keep_lighting = on;
         self.send_config();
     }
 
@@ -826,6 +832,9 @@ fn connect_callbacks(app: &App, state: &Rc<State>) {
     on!(on_set_auto, |_app, state, on| state.set_auto(on));
     on!(on_set_battery_notices, |_app, state, on| {
         state.set_battery_notices(on);
+    });
+    on!(on_set_keep_lighting, |_app, state, on| {
+        state.set_keep_lighting(on);
     });
     on!(on_set_fade, |_app, state, on| state.set_fade(on));
     on!(on_set_mic_light, |_app, state, on| state.set_mic_light(on));

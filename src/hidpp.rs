@@ -451,9 +451,9 @@ impl Device {
         })
     }
 
-    /// Runs `changed` whenever a button on the device changes its DPI, profile or
-    /// brightness. Blocks until the device is unplugged or `changed` returns false.
-    pub fn watcher(&self) -> impl FnOnce(&dyn Fn() -> bool) + Send + 'static {
+    /// Reports what the device hears from its buttons and from other apps. Blocks until
+    /// it's unplugged or `heard` returns false.
+    pub fn watcher(&self) -> impl FnOnce(&dyn Fn(Heard) -> bool) + Send + 'static {
         let path = self.path.clone();
         let indexes: Vec<u8> = [
             feature::ONBOARD_PROFILES,
@@ -464,18 +464,20 @@ impl Device {
         .iter()
         .filter_map(|id| self.features.get(id).copied())
         .collect();
-        move |changed| {
+        let lights = [
+            feature::COLOR_LED,
+            feature::RGB_EFFECTS,
+            feature::KEY_LIGHTS,
+        ]
+        .map(|id| self.features.get(&id).copied());
+        move |heard| {
             let Ok(mut file) = File::open(path) else {
                 return;
             };
             let mut buf = [0u8; 64];
             while let Ok(n) = file.read(&mut buf) {
-                // Events carry software ID 0; replies carry the ID of whoever asked.
-                let event = n >= 7
-                    && matches!(buf[0], 0x10 | LONG)
-                    && buf[3] & 0x0F == 0
-                    && indexes.contains(&buf[2]);
-                if n == 0 || event && !changed() {
+                let news = news(&buf[..n], &indexes, lights);
+                if n == 0 || news.is_some_and(|news| !heard(news)) {
                     return;
                 }
             }
@@ -739,7 +741,7 @@ impl Device {
         if rgb {
             // Set (1) full software control (3), leaving idle dimming to the device (5).
             self.call(feature::RGB_EFFECTS, 5, &[1, 3, 5])?;
-            // OpenRGB can leave the lights asleep, and then effects stay dark.
+            // The lights sleep when nobody types for a while, and effects stay dark then.
             let power = self.call(feature::RGB_EFFECTS, 8, &[0]);
             if power.is_ok_and(|r| r[1] == ASLEEP) {
                 self.call(feature::RGB_EFFECTS, 8, &[1, AWAKE])?;
@@ -831,6 +833,36 @@ impl Device {
         }
         bail!("lighting could not be handed back")
     }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Heard {
+    /// A button changed the DPI, profile or brightness.
+    Button,
+    /// Another app changed the lights.
+    OtherLighting,
+}
+
+/// What a message means, going by the feature indexes of the buttons and of the lights:
+/// `COLOR_LED`, `RGB_EFFECTS` and `KEY_LIGHTS`.
+fn news(msg: &[u8], buttons: &[u8], lights: [Option<u8>; 3]) -> Option<Heard> {
+    if msg.len() < 7 || !matches!(msg[0], 0x10 | LONG) {
+        return None;
+    }
+    let (index, function, id) = (msg[2], msg[3] >> 4, msg[3] & 0x0F);
+    // Events carry software ID 0; replies carry the ID of whoever asked.
+    if id == 0 {
+        return buttons.contains(&index).then_some(Heard::Button);
+    }
+    let place = lights.iter().position(|i| *i == Some(index));
+    let repaints = match (place, function) {
+        (Some(0), 3) | (Some(2), 7) => true,
+        // Taking control. Handing it back, or only asking, has a 0 here.
+        (Some(1), 5) => msg[4] == 1 && msg[5] != 0,
+        (Some(1), 1) => id != OPENRGB_ID, // that could be us
+        _ => false,
+    };
+    (repaints && id != software_id()).then_some(Heard::OtherLighting)
 }
 
 /// Power modes of the lights.
@@ -1204,5 +1236,32 @@ mod tests {
             let woken = calls.iter().filter(|c| (c.0, c.1, c.2[0]) == (RGB, 8, 1));
             assert_eq!(woken.count(), wakes);
         }
+    }
+
+    #[test]
+    fn other_apps_changing_the_lights_are_noticed() {
+        // As a real G915 answered OpenRGB 1.1.
+        let hear = |index: u8, call: u8, params: [u8; 3]| {
+            let mut msg = vec![LONG, 0xFF, index, call];
+            msg.extend(params);
+            msg.resize(LONG_LEN, 0);
+            news(&msg, &[14], [None, Some(10), Some(11)])
+        };
+        let ours = software_id();
+        assert_eq!(hear(14, 0x00, [0; 3]), Some(Heard::Button));
+        for (index, call, params) in [
+            (10, 0x57, [1, 3, 5]), // takes control
+            (11, 0x77, [0; 3]),    // shows painted keys
+            (10, 0x1E, [0; 3]),    // sets an effect, with the older code
+        ] {
+            assert_eq!(hear(index, call, params), Some(Heard::OtherLighting));
+            assert_eq!(hear(index, call & 0xF0 | ours, params), None);
+            assert_eq!(hear(index, call & 0xF0, params), None); // an event
+        }
+        assert_eq!(hear(10, 0x57, [1, 0, 0]), None); // hands control back
+        assert_eq!(hear(10, 0x57, [0, 3, 5]), None); // only asks
+        assert_eq!(hear(10, 0x17, [0; 3]), None); // could be us
+        assert_eq!(hear(5, 0x07, [0; 3]), None); // nothing to do with lights
+        assert_eq!(news(&[LONG, 0xFF], &[14], [None; 3]), None);
     }
 }

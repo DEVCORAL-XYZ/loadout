@@ -337,13 +337,14 @@ fn settings_can_be_switched() {
     window.press("Switch profiles when a game starts");
     window.press("Tell me when a battery is low");
     window.press("Fade from one colour to the next");
+    window.press("Put my lighting back when another app changes it");
     window.press("Turn the keyboard red while my mic is muted");
     window.press("Pulse the keyboard orange when a battery is low");
     window.press("Ask GitHub about new versions once a day");
     let config = window.state.config.borrow();
     assert!(!config.auto_switch);
     assert!(!config.battery_notices);
-    assert!(!config.fade);
+    assert!(!config.fade && !config.keep_lighting);
     assert!(config.mic_light && config.battery_light);
     assert!(config.updates);
 }
@@ -352,8 +353,8 @@ fn settings_can_be_switched() {
 fn tab_stays_inside_an_open_dialog() {
     let window = Window::open();
     window.press("Settings");
-    for _ in 0..11 {
-        window.key(Key::Tab); // nine controls, round the end, and back to the first
+    for _ in 0..12 {
+        window.key(Key::Tab); // ten controls, round the end, and back to the first
     }
     window.key(Key::Return);
     assert_eq!(window.app.get_selected(), 1);

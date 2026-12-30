@@ -4,7 +4,7 @@ use crate::battery;
 use crate::commands;
 use crate::config::{Config, Lighting, Target};
 use crate::games::{self, Game, Process};
-use crate::hidpp::{self, Battery, Device, Effect, EqualizerInfo, KeyColors, Kind, Setting};
+use crate::hidpp::{self, Battery, Device, Effect, EqualizerInfo, Heard, KeyColors, Kind, Setting};
 use crate::mic::{self, OpenMic};
 use crate::originals::{self, Original, Originals};
 use crate::report;
@@ -17,6 +17,11 @@ use std::time::{Duration, Instant};
 
 const TICK: Duration = Duration::from_secs(2);
 const BATTERY_EVERY: Duration = Duration::from_secs(30);
+/// How long another app has to leave the lights alone before we put ours back.
+const QUIET: Duration = Duration::from_millis(300);
+/// If ours don't last this long, the other app is putting its own back too.
+const PEACE: Duration = Duration::from_secs(10);
+const MAX_COMEBACKS: u32 = 3;
 const RETRY_EVERY: Duration = Duration::from_secs(10);
 const RESTORE_ATTEMPTS: usize = 4;
 const FADE: Duration = Duration::from_millis(400);
@@ -28,6 +33,8 @@ pub enum Msg {
     Config(Config),
     /// A button on this device changed something.
     Changed(PathBuf),
+    /// Another app, such as OpenRGB, changed the lights of this device.
+    Repainted(PathBuf),
     /// Try devices that could not be opened again, right now.
     Retry,
     /// Whether the mic is muted, or why we can't tell.
@@ -106,6 +113,10 @@ struct Slot {
     lighting: Option<Lighting>,
     keys: KeyColors,
     lighting_lost: bool,
+    /// When another app last changed the lights, if ours aren't back yet.
+    repainted: Option<Instant>,
+    /// When we last put ours back, and how often in a row.
+    comebacks: (Option<Instant>, u32),
     /// What to go back to, while we have changed it.
     original_lighting: Option<Vec<Vec<u8>>>,
     mic: Option<OpenMic>,
@@ -130,6 +141,8 @@ impl Slot {
             lighting: None,
             keys: KeyColors::new(),
             lighting_lost: false,
+            repainted: None,
+            comebacks: (None, 0),
             original_lighting: original.lighting,
             mic: None,
         };
@@ -290,6 +303,27 @@ impl Slot {
         Ok(())
     }
 
+    /// Has our lighting sent again once another app has finished changing it. Gives up on
+    /// apps that keep at it, or the lights would flicker for good.
+    fn win_back_lighting(&mut self, now: Instant) {
+        if self.repainted.is_none_or(|at| now < at + QUIET) {
+            return;
+        }
+        self.repainted = None;
+        let (last, times) = self.comebacks;
+        let in_a_row = last.is_some_and(|at| now < at + PEACE);
+        let times = if in_a_row { times + 1 } else { 1 };
+        if self.lighting.is_none() || times > MAX_COMEBACKS {
+            return;
+        }
+        self.comebacks = (Some(now), times);
+        self.lighting_lost = true;
+        if self.original_lighting.is_some() {
+            // The other app's new colours are the ones to go back to.
+            self.original_lighting = Some(self.dev.others_lighting());
+        }
+    }
+
     fn original(&self) -> Original {
         Original {
             values: self
@@ -412,6 +446,9 @@ impl Engine {
                 self.find_devices();
                 self.refresh_devices();
             }
+            for slot in &mut self.slots {
+                slot.win_back_lighting(Instant::now());
+            }
             let snapshot = self.apply_profile();
             if last.as_ref() != Some(&snapshot) {
                 let old_notice = last.and_then(|l| l.notice);
@@ -433,7 +470,10 @@ impl Engine {
 
     /// Waits for messages until the next tick. Returns false when it is time to quit.
     fn handle_messages(&mut self) -> bool {
-        let wait = self.next_tick.saturating_duration_since(Instant::now());
+        let repainted = self.slots.iter().filter_map(|s| s.repainted);
+        let next = repainted.map(|at| at + QUIET).min();
+        let next = next.map_or(self.next_tick, |at| at.min(self.next_tick));
+        let wait = next.saturating_duration_since(Instant::now());
         let mut message = self.inbox.recv_timeout(wait);
         // Dragging a slider sends many configs; only the newest matters.
         let mut newest = None;
@@ -444,6 +484,14 @@ impl Engine {
                 Ok(Msg::Config(config)) => newest = Some(config),
                 Ok(Msg::Changed(path)) => {
                     changed.insert(path);
+                }
+                Ok(Msg::Repainted(path)) => {
+                    let mut slots = self.slots.iter_mut();
+                    if self.config.keep_lighting
+                        && let Some(slot) = slots.find(|s| s.dev.path == path)
+                    {
+                        slot.repainted = Some(Instant::now());
+                    }
                 }
                 Ok(Msg::Retry) => {
                     self.closed.clear();
@@ -514,7 +562,11 @@ impl Engine {
                     let watch = dev.watcher();
                     let events = self.events.clone();
                     std::thread::spawn(move || {
-                        watch(&|| events.send(Msg::Changed(path.clone())).is_ok());
+                        let tell = |heard| match heard {
+                            Heard::Button => Msg::Changed(path.clone()),
+                            Heard::OtherLighting => Msg::Repainted(path.clone()),
+                        };
+                        watch(&|heard| events.send(tell(heard)).is_ok());
                     });
                     let original = self.originals.get(&dev.name).cloned();
                     self.slots
@@ -918,6 +970,41 @@ mod tests {
             mic_muted: false,
             mic_error: None,
         }
+    }
+
+    #[test]
+    fn lighting_is_put_back_after_another_app_changes_it() {
+        let (dev, remote) = full_mouse().open();
+        let mut slot = Slot::new(dev, Original::default());
+        let blue = Some((Effect::Static, [0, 0, 255]));
+        let sent = || remote.count(0x8070, 3); // sets a light
+        let apply = |slot: &mut Slot| slot.apply_lighting(blue, &KeyColors::new()).unwrap();
+        apply(&mut slot);
+        let each = sent();
+        assert!(each > 0);
+
+        let start = Instant::now();
+        slot.repainted = Some(start);
+        slot.win_back_lighting(start + QUIET / 2); // it may not be done yet
+        apply(&mut slot);
+        assert_eq!(sent(), each);
+        slot.win_back_lighting(start + QUIET);
+        apply(&mut slot);
+        assert_eq!(sent(), each * 2);
+
+        // An app that never gives in gets its way, until it's been quiet for a while.
+        let mut now = start + QUIET;
+        for _ in 0..10 {
+            slot.repainted = Some(now);
+            now += QUIET;
+            slot.win_back_lighting(now);
+            apply(&mut slot);
+        }
+        assert_eq!(sent(), each * (1 + MAX_COMEBACKS as usize));
+        slot.repainted = Some(now + PEACE);
+        slot.win_back_lighting(now + PEACE + QUIET);
+        apply(&mut slot);
+        assert_eq!(sent(), each * (2 + MAX_COMEBACKS as usize));
     }
 
     #[test]

@@ -249,6 +249,7 @@ export component App inherits Window {
     in-out property <bool> auto-switch: true;
     in-out property <bool> battery-notices: true;
     in-out property <bool> fade: true;
+    in-out property <bool> keep-lighting: true;
     in-out property <bool> mic-light;
     in-out property <bool> battery-light;
     in-out property <bool> updates;
@@ -306,6 +307,7 @@ export component App inherits Window {
     callback set-auto(bool);
     callback set-battery-notices(bool);
     callback set-fade(bool);
+    callback set-keep-lighting(bool);
     callback set-updates(bool);
     callback set-mic-light(bool);
     callback set-battery-light(bool);
@@ -1234,7 +1236,7 @@ export component App inherits Window {
 
     if root.settings-open: Dialog {
         title: "Settings";
-        panel-height: 556px;
+        panel-height: 592px;
         closed => { root.settings-open = false; }
         init => { root.report = ""; }
 
@@ -1248,6 +1250,12 @@ export component App inherits Window {
             text: "Fade from one colour to the next";
             checked <=> root.fade;
             toggled => { root.set-fade(self.checked); }
+        }
+
+        SwitchRow {
+            text: "Put my lighting back when another app changes it";
+            checked <=> root.keep-lighting;
+            toggled => { root.set-keep-lighting(self.checked); }
         }
 
         SwitchRow {

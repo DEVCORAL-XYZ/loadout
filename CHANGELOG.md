@@ -1,12 +1,18 @@
 # What's changed
 
+## Not released yet
+
+- Loadout now has the last word over OpenRGB and other lighting apps. If one changes
+  your lights while Loadout is using them, Loadout puts its own back. You can turn that
+  off in Settings
+
 ## 0.7.0, 30 December 2026
 
 - Give single keys their own colour. Set a keyboard's lighting to Solid, press Colour
   single keys on its page, then click keys or pick a group such as WASD. It's for
   keyboards that light each key separately, like the G915
-- OpenRGB no longer paints over the keyboard the moment Loadout sets an effect, and
-  Loadout wakes the lights if OpenRGB left them asleep
+- OpenRGB no longer paints over the keyboard the moment Loadout sets an effect
+- A keyboard whose lights have gone to sleep wakes up when the profile changes
 
 ## 0.6.0, 30 December 2026
 
