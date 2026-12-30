@@ -1,6 +1,6 @@
 # What's changed
 
-## Not released yet
+## 0.2.0, 30 December 2026
 
 - Copy a device report from Settings, ready to paste into a bug report. It says what
   your gear can do, and leaves out serial numbers
