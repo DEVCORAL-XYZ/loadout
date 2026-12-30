@@ -6,6 +6,7 @@ use crate::games::{self, Process};
 use crate::hidpp::{self, Battery, Device, EqualizerInfo, Kind, Setting};
 use crate::mic::OpenMic;
 use crate::originals::{self, Original, Originals};
+use crate::report;
 use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::PathBuf;
@@ -25,6 +26,8 @@ pub enum Msg {
     Changed(PathBuf),
     /// Try devices that could not be opened again, right now.
     Retry,
+    /// Describe every device, for a bug report.
+    Describe(Box<dyn FnOnce(String) + Send>),
     Quit,
 }
 
@@ -331,6 +334,7 @@ pub fn start(
 
 struct Closed {
     retry_at: Instant,
+    problem: String,
     permission_denied: bool,
 }
 
@@ -402,6 +406,7 @@ impl Engine {
         // Dragging a slider sends many configs; only the newest matters.
         let mut newest = None;
         let mut changed = HashSet::new();
+        let mut curious = Vec::new();
         let keep_going = loop {
             match message {
                 Ok(Msg::Config(config)) => newest = Some(config),
@@ -412,6 +417,7 @@ impl Engine {
                     self.closed.clear();
                     self.next_tick = Instant::now();
                 }
+                Ok(Msg::Describe(answer)) => curious.push(answer),
                 Ok(Msg::Quit) | Err(RecvTimeoutError::Disconnected) => break false,
                 Err(RecvTimeoutError::Timeout) => break true,
             }
@@ -429,7 +435,25 @@ impl Engine {
                 slot.read_values(&[Setting::Dpi, Setting::Brightness]);
             }
         }
+        for answer in curious {
+            answer(self.describe());
+        }
         keep_going
+    }
+
+    fn describe(&mut self) -> String {
+        let mut parts = vec![report::heading()];
+        for slot in &mut self.slots {
+            parts.push(if slot.online {
+                report::describe(&mut slot.dev)
+            } else {
+                format!("{}: off or asleep", slot.dev.name)
+            });
+        }
+        for (path, closed) in &self.closed {
+            parts.push(format!("{}: skipped, {}", path.display(), closed.problem));
+        }
+        parts.join("\n")
     }
 
     /// Opens newly connected devices and forgets unplugged ones.
@@ -460,6 +484,7 @@ impl Engine {
                 Err(e) => {
                     let closed = Closed {
                         retry_at: now + RETRY_EVERY,
+                        problem: format!("{e:#}"),
                         permission_denied: is_permission_denied(&e),
                     };
                     self.closed.insert(path, closed);

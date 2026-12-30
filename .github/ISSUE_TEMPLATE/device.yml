@@ -12,7 +12,8 @@ body:
   - type: textarea
     id: devices
     attributes:
-      label: What does `loadout devices` print?
+      label: Your device report
+      description: In Loadout, open Settings and press "Copy device report". Or run `loadout devices`.
       render: text
     validations:
       required: true

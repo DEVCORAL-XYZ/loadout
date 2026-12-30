@@ -11,13 +11,14 @@ mod mic;
 mod notification;
 mod originals;
 mod remote;
+mod report;
 mod tray;
 mod ui;
 
 use anyhow::{Result, anyhow, bail};
 use config::Config;
 use engine::Msg;
-use hidpp::{Device, Setting};
+use hidpp::Device;
 use slint::ComponentHandle;
 use std::io::ErrorKind;
 use ui::App;
@@ -171,46 +172,15 @@ fn allow_closed_pipe() {
 
 fn list_devices() {
     allow_closed_pipe();
+    println!("{}", report::heading());
     let paths = hidpp::candidates();
     if paths.is_empty() {
         println!("No Logitech G gear found");
     }
     for path in paths {
         match Device::open(&path) {
-            Ok(device) => print_device(device),
+            Ok(mut device) => println!("{}", report::describe(&mut device)),
             Err(e) => println!("{}: skipped, {e:#}", path.display()),
         }
-    }
-}
-
-fn print_device(mut device: Device) {
-    println!(
-        "{} ({:?}, {})",
-        device.name,
-        device.kind,
-        device.path.display()
-    );
-    if let Some(battery) = device.battery() {
-        println!("  battery   {battery}");
-    }
-    if let Ok(dpi) = device.get(Setting::Dpi)
-        && let [lowest, .., highest] = device.dpi_steps[..]
-    {
-        println!("  speed     {dpi} DPI (supports {lowest} to {highest})");
-    }
-    if let Some(version) = &device.firmware {
-        println!("  firmware  {version}");
-    }
-    if let Some(hz) = device.report_rate() {
-        println!("  polling   {hz} Hz");
-    }
-    for zone in &device.zones {
-        let effects: Vec<String> = zone.effects.iter().map(|e| format!("{:x}", e.1)).collect();
-        println!("  lighting  {}, effects {}", zone.name, effects.join(" "));
-    }
-    // For adding support for devices we don't have.
-    if let Ok(features) = device.feature_list() {
-        let ids: Vec<String> = features.iter().map(|id| format!("{id:04x}")).collect();
-        println!("  features  {}", ids.join(" "));
     }
 }

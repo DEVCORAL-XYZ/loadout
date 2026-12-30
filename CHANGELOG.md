@@ -1,5 +1,12 @@
 # What's changed
 
+## Not released yet
+
+- Copy a device report from Settings, ready to paste into a bug report. It says what
+  your gear can do, and leaves out serial numbers
+- `loadout devices` says which version and distro you're on
+- Fixed `loadout devices` sometimes misreading a device while Loadout is open
+
 ## 0.1.0, 29 December 2026
 
 The first version. It can:

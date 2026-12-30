@@ -50,8 +50,8 @@ Each one only shows the settings it has. The G613 has no lights to change, so al
 you'd get is its battery. The G600 and the PRO X 2 headset talk differently and
 won't work.
 
-If you try something, open an issue and tell me how it went. The output of
-`loadout devices` helps a lot.
+If you try something, open an issue and tell me how it went. "Copy device report" in
+Settings gives you the details to paste in, and so does `loadout devices`.
 
 **Got a PRO X Wireless?** On firmware 12.01.B0203, changing the equaliser has been
 [reported to send the headset into a restart loop](https://github.com/pwr-Solaar/Solaar/issues/3323),

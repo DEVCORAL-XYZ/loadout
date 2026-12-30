@@ -433,6 +433,19 @@ impl State {
         self.send_config();
     }
 
+    fn copy_report(&self, app: &App) {
+        let window = app.as_weak();
+        let show = Box::new(move |text: String| {
+            let _ = window.upgrade_in_event_loop(move |app| {
+                app.set_report(text.into());
+                app.invoke_copy_report_text();
+            });
+        });
+        if let Some(engine) = self.engine.get() {
+            let _ = engine.send(Msg::Describe(show));
+        }
+    }
+
     fn set_battery_notices(&self, on: bool) {
         self.config.borrow_mut().battery_notices = on;
         self.send_config();
@@ -699,6 +712,7 @@ fn connect_callbacks(app: &App, state: &Rc<State>) {
     on!(on_set_battery_notices, |_app, state, on| {
         state.set_battery_notices(on);
     });
+    on!(on_make_report, |app, state| state.copy_report(app));
     on!(on_ask_for_access, |app, state| {
         ask_for_access(app, state.engine.get().cloned());
     });

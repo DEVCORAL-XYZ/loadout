@@ -236,12 +236,15 @@ export component App inherits Window {
     in-out property <bool> battery-notices: true;
     in-out property <bool> start-on-login;
     in property <string> version;
+    // What the gear can do, for a bug report. Empty until someone asks.
+    in-out property <string> report;
     property <bool> settings-open;
     property <bool> picking;
     property <bool> dialog-open: picking || settings-open || importing || shared != "";
     property <UiProfile> current: profiles[selected];
 
     public function reset-name() { name-input.text = current.name; }
+    public function copy-report-text() { report-text.select-all(); report-text.copy(); }
     in property <DeviceView> view;
     in property <Look> all-look;
     in property <Look> keyboard-look;
@@ -279,6 +282,7 @@ export component App inherits Window {
     callback set-battery-notices(bool);
     callback set-start-on-login(bool);
     callback ask-for-access();
+    callback make-report();
     callback open-library();
     callback search-library(string);
     callback add-game(string);
@@ -349,6 +353,14 @@ export component App inherits Window {
         width: parent.width - 250px;
         height: 760px;
         background: @radial-gradient(circle, lit(scene).with-alpha(0.30 * strength(scene)) 0%, lit(scene).with-alpha(0.08 * strength(scene)) 40%, transparent 70%);
+    }
+
+    // Only here because copying needs a text field.
+    report-text := TextInput {
+        visible: false;
+        enabled: false;
+        read-only: true;
+        text: root.report;
     }
 
     shortcuts := FocusScope {
@@ -1000,8 +1012,9 @@ export component App inherits Window {
 
     if root.settings-open: Dialog {
         title: "Settings";
-        panel-height: 300px;
+        panel-height: 390px;
         closed => { root.settings-open = false; }
+        init => { root.report = ""; }
 
         SwitchRow {
             text: "Switch profiles when a game starts";
@@ -1019,6 +1032,36 @@ export component App inherits Window {
             text: "Tell me when a battery is low";
             checked <=> root.battery-notices;
             toggled => { root.set-battery-notices(self.checked); }
+        }
+
+        VerticalLayout {
+            alignment: start;
+            spacing: 10px;
+
+            Text {
+                text: root.report == "" ? "Something not working, or tried new gear? A report says what your devices can do. It leaves out serial numbers."
+                    : "Copied. Now paste it into the form.";
+                color: Theme.text-dim;
+                font-size: 12px;
+                wrap: word-wrap;
+            }
+
+            HorizontalLayout {
+                spacing: 8px;
+                alignment: start;
+
+                Button {
+                    text: root.report == "" ? "Copy device report" : "Copy again";
+                    small: true;
+                    clicked => { root.make-report(); }
+                }
+
+                if root.report != "": Button {
+                    text: "Open the form";
+                    small: true;
+                    clicked => { Platform.open-url("https://github.com/DEVCORAL-XYZ/loadout/issues/new?template=device.yml"); }
+                }
+            }
         }
 
         Rectangle {

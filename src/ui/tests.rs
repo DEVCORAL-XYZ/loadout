@@ -343,8 +343,8 @@ fn settings_can_be_switched() {
 fn tab_stays_inside_an_open_dialog() {
     let window = Window::open();
     window.press("Settings");
-    for _ in 0..6 {
-        window.key(Key::Tab); // four controls, round the end, and back to the first
+    for _ in 0..7 {
+        window.key(Key::Tab); // five controls, round the end, and back to the first
     }
     window.key(Key::Return);
     assert_eq!(window.app.get_selected(), 1);
@@ -387,4 +387,20 @@ fn screen_readers_hear_what_is_picked() {
     assert_eq!(picked("Green"), Some(true));
     let desktop = window.find("Desktop").unwrap();
     assert_eq!(desktop.accessible_description().unwrap(), "Active now");
+}
+
+#[test]
+fn a_device_report_can_be_copied() {
+    let window = Window::open();
+    let (tx, engine) = channel();
+    window.state.connect_engine(tx);
+    window.press("Settings");
+    assert!(window.find("Open the form").is_none());
+    window.press("Copy device report");
+    let asked = engine.try_iter().any(|m| matches!(m, Msg::Describe(_)));
+    assert!(asked);
+    window.app.set_report("FAKE MOUSE".into());
+    window.app.invoke_copy_report_text();
+    mock_elapsed_time(Duration::from_millis(1));
+    assert!(window.find("Open the form").is_some());
 }

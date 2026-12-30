@@ -23,8 +23,6 @@ use std::time::{Duration, Instant};
 
 const LONG: u8 = 0x11;
 const LONG_LEN: usize = 20;
-/// Tags our requests so replies to other HID++ programs are ignored.
-const SOFTWARE_ID: u8 = 0x0B;
 /// How long a keyboard may take to let go of its lighting.
 const HANDOVER: Duration = Duration::from_millis(if cfg!(test) { 0 } else { 100 });
 const TIMEOUT: Duration = Duration::from_millis(if cfg!(test) { 250 } else { 600 });
@@ -299,7 +297,7 @@ impl Device {
         let mut buf = [0u8; 64];
         while matches!(self.file.read(&mut buf), Ok(n) if n > 0) {} // drop stale input
 
-        let call = function << 4 | SOFTWARE_ID;
+        let call = function << 4 | software_id();
         let mut msg = [0u8; LONG_LEN];
         msg[..4].copy_from_slice(&[LONG, 0xFF, index, call]);
         msg[4..4 + params.len()].copy_from_slice(params);
@@ -752,6 +750,12 @@ impl Device {
         }
         bail!("lighting could not be handed back")
     }
+}
+
+/// Tags our requests so replies to other HID++ programs are ignored. That includes a
+/// second `loadout`, so it's not the same for each. 0 is for events.
+fn software_id() -> u8 {
+    (std::process::id() % 15) as u8 + 1
 }
 
 fn is_dead(file: &File) -> bool {

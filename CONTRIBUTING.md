@@ -6,7 +6,8 @@ Bug reports, ideas and code are all welcome. You don't need to be a Rust expert.
 
 The most useful thing you can do is try Loadout on something I don't own. Open a
 [device report](https://github.com/DEVCORAL-XYZ/loadout/issues/new?template=device.yml)
-and paste in what `loadout devices` prints, even if everything works.
+and paste in what "Copy device report" in Settings gives you, even if everything
+works.
 
 ## Changing the code
 
