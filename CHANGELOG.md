@@ -1,6 +1,6 @@
 # What's changed
 
-## Not released yet
+## 0.5.0, 30 December 2026
 
 - Loadout can tell you when there's a new version. It's off until you turn it on in
   Settings, then it asks GitHub once a day and mentions each version once
