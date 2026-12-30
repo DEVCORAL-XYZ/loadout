@@ -49,6 +49,10 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.6.0" date="2026-12-30">
+      <description><p>The keyboard can show that your mic is muted or a battery is low.</p></description>
+      <url>https://github.com/DEVCORAL-XYZ/loadout/releases/tag/v0.6.0</url>
+    </release>
     <release version="0.5.0" date="2026-12-30">
       <description><p>Hear about new versions, if you turn it on in Settings.</p></description>
       <url>https://github.com/DEVCORAL-XYZ/loadout/releases/tag/v0.5.0</url>

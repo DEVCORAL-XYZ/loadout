@@ -1,6 +1,6 @@
 # What's changed
 
-## Not released yet
+## 0.6.0, 30 December 2026
 
 - Your keyboard can turn red while your mic is muted, and pulse orange when a battery
   is low. Both are off until you turn them on in Settings
