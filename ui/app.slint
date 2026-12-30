@@ -1,4 +1,4 @@
-import { Keyboard, Mouse, Headset } from "art.slint";
+import { Keyboard, KeyCap, Mouse, Headset } from "art.slint";
 import {
     Button,
     Clickable,
@@ -16,7 +16,7 @@ import {
     Theme,
 } from "widgets.slint";
 
-export { ColorCodes }
+export { ColorCodes, KeyCap }
 export enum GearKind { keyboard, mouse, headset, other }
 export enum DeviceSetting { brightness, sidetone, auto-off }
 
@@ -44,6 +44,9 @@ export struct DeviceView {
     kind: GearKind,
     online: bool,
     has-lighting: bool,
+    has-key-lights: bool, // keys can have their own colours
+    plain: bool, // it's all one colour, so they'd show
+    own-keys: int, // how many do
     has-patterns: bool, // enough lights for waves and ripples
     look: Look, // the default effect follows the profile
     has-brightness: bool,
@@ -257,8 +260,12 @@ export component App inherits Window {
     in-out property <string> report;
     property <bool> settings-open;
     property <bool> picking;
+    property <bool> painting; // the window for single keys is open
+    in-out property <color> brush: #ff2d55;
+    in property <[[KeyCap]]> key-rows;
+    in property <[color]> key-colors;
     property <bool> scripting; // the commands window is open
-    property <bool> dialog-open: picking || scripting || settings-open || importing || shared != "";
+    property <bool> dialog-open: picking || painting || scripting || settings-open || importing || shared != "";
     property <UiProfile> current: profiles[selected];
 
     public function reset-name() { name-input.text = current.name; }
@@ -311,6 +318,9 @@ export component App inherits Window {
     callback remove-game(int);
     callback set-commands(string, string);
     callback try-command(string);
+    callback paint-key(int);
+    callback paint-group(int);
+    callback clear-keys();
 
     // What the drawings show.
     // Seconds into the five second lighting animations. Stepped by a timer, because
@@ -580,6 +590,8 @@ export component App inherits Window {
 
                             Keyboard {
                                 width: min(500px, root.width - 306px - 360px);
+                                rows: root.key-rows;
+                                colors: root.key-colors;
                                 glow: lit(root.keyboard-look);
                                 level: strength(root.keyboard-look);
                                 wave: root.keyboard-look.effect == Effects.wave ? root.phase / 5 : -1;
@@ -711,6 +723,11 @@ export component App inherits Window {
                                 accent: root.base;
                                 picked(v) => { root.set-value(DeviceSetting.brightness, v); }
                                 reset => { root.reset-value(DeviceSetting.brightness); }
+                            }
+
+                            if root.view.has-key-lights: Button {
+                                text: root.view.own-keys == 0 ? "Colour single keys" : "Single keys: " + root.view.own-keys;
+                                clicked => { root.painting = true; }
                             }
                         }
                         if root.in-focus(GearKind.mouse): Panel {
@@ -959,6 +976,76 @@ export component App inherits Window {
                 primary: root.library.length == 0;
                 accent: root.base;
                 clicked => { root.add-game(search.text); root.picking = false; }
+            }
+        }
+    }
+
+    if root.painting: Dialog {
+        title: "Single keys for " + root.current.name;
+        panel-width: 860px;
+        panel-height: root.view.plain ? 584px : 200px;
+        closed => { root.painting = false; }
+
+        Text {
+            text: root.view.plain ? "Pick a colour, then click the keys that should have it. Click again to take it off."
+                : "Set this keyboard's lighting to Solid first. Waves and other effects would cover single keys.";
+            color: Theme.text-dim;
+            wrap: word-wrap;
+        }
+
+        if root.view.plain: Keyboard {
+            clickable: true;
+            rows: root.key-rows;
+            colors: root.key-colors;
+            glow: lit(root.keyboard-look);
+            clicked(light) => { root.paint-key(light); }
+        }
+
+        if root.view.plain: HorizontalLayout {
+            spacing: 32px;
+
+            HueBar {
+                width: 380px;
+                color: root.brush;
+                picked(c) => { root.brush = c; }
+            }
+
+            VerticalLayout {
+                alignment: start;
+                spacing: 10px;
+
+                HorizontalLayout {
+                    spacing: 8px;
+                    alignment: start;
+                    for name[i] in ["WASD", "Arrows", "Numbers", "F keys"]: Button {
+                        text: name;
+                        small: true;
+                        clicked => { root.paint-group(i); }
+                    }
+                }
+
+                if root.view.own-keys > 0: HorizontalLayout {
+                    alignment: start;
+
+                    Button {
+                        text: "Clear all";
+                        small: true;
+                        clicked => { root.clear-keys(); }
+                    }
+                }
+            }
+        }
+
+        Rectangle {
+            vertical-stretch: 1;
+        }
+
+        HorizontalLayout {
+            alignment: end;
+
+            Button {
+                text: "Done";
+                clicked => { root.painting = false; }
             }
         }
     }

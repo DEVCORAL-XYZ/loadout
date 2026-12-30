@@ -8,6 +8,7 @@ mod config;
 mod engine;
 mod games;
 mod hidpp;
+mod keys;
 mod mic;
 mod notification;
 mod originals;

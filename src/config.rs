@@ -1,7 +1,7 @@
 //! Profiles, where they are saved, and which one applies.
 
 use crate::games::{Game, Process};
-use crate::hidpp::{Effect, Setting};
+use crate::hidpp::{Effect, KeyColors, Setting};
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -46,6 +46,9 @@ pub struct DeviceSettings {
     pub lighting: Option<Lighting>,
     pub values: BTreeMap<Setting, u16>,
     pub equalizer: Option<Vec<i8>>,
+    /// Keys that stand out from a plain colour.
+    #[serde(skip_serializing_if = "KeyColors::is_empty")]
+    pub keys: KeyColors,
 }
 
 impl Profile {
@@ -82,6 +85,8 @@ pub struct Target {
     pub lighting: Option<Lighting>,
     pub values: BTreeMap<Setting, u16>,
     pub equalizer: Option<Vec<i8>>,
+    /// Only with [`Effect::Static`].
+    pub keys: KeyColors,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -211,6 +216,10 @@ impl Config {
         let mut target = Target::default();
         for p in layers {
             let own = p.devices.get(device).cloned().unwrap_or_default();
+            // Keys belong to the lighting they were picked for.
+            if target.lighting.is_none() && target.keys.is_empty() {
+                target.keys = own.keys;
+            }
             target.lighting = target
                 .lighting
                 .or(own.lighting)
@@ -223,6 +232,9 @@ impl Config {
             {
                 target.values.entry(setting).or_insert(value);
             }
+        }
+        if !matches!(target.lighting, Some((Effect::Static, _))) {
+            target.keys.clear(); // anything that moves would cover them
         }
         target
     }
@@ -312,7 +324,7 @@ mod tests {
         let desktop_kb = DeviceSettings {
             lighting: Some((Effect::Cycle, [0; 3])),
             values: [(Setting::Brightness, 40)].into(),
-            equalizer: None,
+            ..DeviceSettings::default()
         };
         c.profiles[0].devices.insert("kb".into(), desktop_kb);
         let kb = c.target(1, "kb");
@@ -335,6 +347,25 @@ mod tests {
     }
 
     #[test]
+    fn single_keys_go_with_their_lighting() {
+        let mut c = Config::default();
+        c.profiles.push(c.profiles[0].clone());
+        let keys: KeyColors = [(23, [255, 0, 0])].into();
+        let kb = c.profiles[0].devices.entry("kb".into()).or_default();
+        kb.keys = keys.clone();
+        assert!(c.target(0, "kb").keys.is_empty()); // on top of nothing
+        c.profiles[0].effect = Some(Effect::Static);
+        assert_eq!(c.target(0, "kb").keys, keys);
+        assert_eq!(c.target(1, "kb").keys, keys); // follows the desktop
+        assert!(c.target(1, "mouse").keys.is_empty());
+
+        c.profiles[1].effect = Some(Effect::Static);
+        assert!(c.target(1, "kb").keys.is_empty());
+        c.profiles[0].effect = Some(Effect::Wave);
+        assert!(c.target(0, "kb").keys.is_empty());
+    }
+
+    #[test]
     fn reads_configs_from_before_device_settings() {
         let old = r#"{"auto_switch": true, "profiles": [
             {"name": "D", "color": [1, 2, 3], "effect": "static", "dpi": 800, "games": []}
@@ -349,6 +380,7 @@ mod tests {
             lighting: Some((Effect::Off, [1, 2, 3])),
             values: [(Setting::AutoOff, 15)].into(),
             equalizer: Some(vec![-3, 4]),
+            keys: [(23, [255, 0, 0])].into(),
         };
         assert_eq!(
             serde_json::from_str::<DeviceSettings>(&serde_json::to_string(&d).unwrap()).unwrap(),

@@ -7,7 +7,8 @@ use crate::commands;
 use crate::config::{Commands, Config, DeviceSettings, Lighting, Profile, Target};
 use crate::engine::{GearInfo, Msg, Snapshot};
 use crate::games::{self, Game};
-use crate::hidpp::{Effect, Kind, Setting};
+use crate::hidpp::{Effect, KeyColors, Kind, Setting};
+use crate::keys;
 use crate::notification;
 use crate::remote;
 use crate::tray::{self, Tray};
@@ -175,6 +176,8 @@ pub struct State {
     /// The profile in use, and the game that's running.
     active: RefCell<(usize, Option<String>)>,
     gear: RefCell<Vec<GearInfo>>,
+    /// The key colours and shape the keyboard is drawn with.
+    drawn_keys: RefCell<Option<(KeyColors, bool)>>,
     /// Updated in place, so a band being dragged isn't replaced under the pointer.
     equalizer: Rc<VecModel<i32>>,
 }
@@ -193,6 +196,7 @@ impl State {
             tray_status: RefCell::default(),
             active: RefCell::default(),
             gear: RefCell::default(),
+            drawn_keys: RefCell::default(),
             equalizer: Rc::default(),
         });
         STATE.with(|shared| {
@@ -649,6 +653,19 @@ impl State {
         }
     }
 
+    /// Gives these keys the colour that's picked, or takes it away if they all have it.
+    fn paint_keys(&self, app: &App, lights: &[u8]) {
+        let brush = app.get_brush();
+        let brush = [brush.red(), brush.green(), brush.blue()];
+        self.edit_device(app, |d, _| {
+            if lights.iter().all(|light| d.keys.get(light) == Some(&brush)) {
+                d.keys.retain(|light, _| !lights.contains(light));
+            } else {
+                d.keys.extend(lights.iter().map(|light| (*light, brush)));
+            }
+        });
+    }
+
     fn set_value(&self, app: &App, setting: DeviceSetting, value: i32) {
         let setting = Setting::from(setting);
         self.edit_device(app, |d, _| {
@@ -710,6 +727,7 @@ impl State {
         app.set_all_look(config.target(selected, "").lighting.into());
         app.set_keyboard_look(look(Kind::Keyboard));
         app.set_mouse_look(look(Kind::Mouse));
+        self.draw_keys(app, &gear, |name| config.target(selected, name).keys);
 
         let mouse = gear.iter().find(|g| g.dpi_max.is_some());
         if let Some(max) = mouse.and_then(|m| m.dpi_max) {
@@ -729,6 +747,25 @@ impl State {
             app.set_view(device_view(device, &own, &target, is_active));
             self.sync_equalizer(app, device, target.equalizer);
         }
+    }
+
+    fn draw_keys(&self, app: &App, gear: &[GearInfo], colors: impl Fn(&str) -> KeyColors) {
+        let keyboard = gear.iter().find(|g| g.kind == Kind::Keyboard);
+        let keys = keyboard.map_or_else(KeyColors::new, |k| colors(&k.full_name));
+        let iso = keyboard.is_some_and(|k| k.iso);
+        let new = Some((keys, iso));
+        if *self.drawn_keys.borrow() == new {
+            return;
+        }
+        if let Some((keys, iso)) = &new {
+            let color = |light| keys.get(&light).map_or(Color::default(), |c| to_color(*c));
+            app.set_key_colors(model((0..=u8::MAX).map(color)));
+            if self.drawn_keys.borrow().as_ref().map(|d| d.1) != Some(*iso) {
+                let row = |row: Vec<keys::Cap>| model(row.iter().map(KeyCap::from));
+                app.set_key_rows(model(keys::rows(*iso).into_iter().map(row)));
+            }
+        }
+        self.drawn_keys.replace(new);
     }
 
     fn sync_equalizer(&self, app: &App, device: &GearInfo, planned: Option<Vec<i8>>) {
@@ -852,6 +889,15 @@ fn connect_callbacks(app: &App, state: &Rc<State>) {
     on!(on_set_effect, |app, state, effect| {
         state.set_effect(app, effect);
     });
+    on!(on_paint_key, |app, state, light| {
+        state.paint_keys(app, &[light as u8]);
+    });
+    on!(on_paint_group, |app, state, group| {
+        state.paint_keys(app, keys::GROUPS[group as usize]);
+    });
+    on!(on_clear_keys, |app, state| {
+        state.edit_device(app, |d, _| d.keys.clear());
+    });
     on!(on_set_value, |app, state, setting, value| {
         state.set_value(app, setting, value);
     });
@@ -901,6 +947,9 @@ fn device_view(
         online: device.online,
         has_lighting: device.has_lighting,
         has_patterns: device.has_patterns,
+        has_key_lights: device.has_key_lights,
+        plain: matches!(target.lighting, Some((Effect::Static, _))),
+        own_keys: own.keys.len() as i32,
         look: own.lighting.into(),
         has_brightness: has(Setting::Brightness),
         brightness: shown(Setting::Brightness).into(),
@@ -931,6 +980,16 @@ impl From<&Profile> for UiProfile {
             games: names(profile.games.iter()),
             on_start: profile.commands.start.as_str().into(),
             on_end: profile.commands.end.as_str().into(),
+        }
+    }
+}
+
+impl From<&keys::Cap> for KeyCap {
+    fn from(cap: &keys::Cap) -> Self {
+        KeyCap {
+            light: cap.light.into(),
+            label: cap.label.into(),
+            width: cap.width,
         }
     }
 }

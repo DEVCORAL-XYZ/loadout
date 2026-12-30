@@ -21,6 +21,7 @@ goes back to how it was.
 
 - Sets mouse DPI and lighting for each game: solid, breathe, cycle, wave, ripple
   or off
+- Gives single keys their own colour, like WASD, on keyboards such as the G915
 - Fades from one solid colour to the next as a game starts
 - Finds your Steam, Heroic (Epic, GOG, Amazon), Lutris, Flatpak and desktop games,
   and Minecraft. Anything else, just type the program's name
@@ -138,10 +139,12 @@ In bash, zsh and fish, Tab fills in the names for you.
 - **No firmware updates, on purpose.** A bad one can kill a device.
 - **If Loadout crashes or gets killed**, it puts your settings back the next time it
   runs. Until then, turning the mouse or keyboard off and on again does it too.
+- **Single keys can have their own colour** on keyboards that light each one, while the
+  lighting is Solid. Waves and other effects use the whole keyboard.
 - **Waves and ripples need a keyboard that has them.** Everything else shows the
   closest thing it can do.
 
-Button remapping, G-key macros and per-key lighting aren't in yet.
+Button remapping and G-key macros aren't in yet.
 
 ## Messing with the code
 

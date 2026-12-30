@@ -1,5 +1,10 @@
 // Original device drawings. They light up in the profile's colour.
 
+import { Clickable } from "widgets.slint";
+
+// A key, or a gap when it has no label. From src/keys.rs.
+export struct KeyCap { light: int, label: string, width: float }
+
 // Light spilling out from behind a device. Blurring is slow, so fade this with
 // `opacity`, which reuses the blurred picture, and not by changing the colour.
 component Glow inherits Rectangle {
@@ -15,15 +20,12 @@ export component Keyboard inherits Rectangle {
     in property <float> level: 1;
     // 0 to 1 moves a rainbow across the keys. Negative for one colour.
     in property <float> wave: -1;
-    // Key widths in units; negative numbers are gaps.
-    property <[[float]]> rows: [
-        [1, -1, 1, 1, 1, 1, -0.5, 1, 1, 1, 1, -0.5, 1, 1, 1, 1, -0.25, 1, 1, 1],
-        [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, -0.25, 1, 1, 1],
-        [1.5, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1.5, -0.25, 1, 1, 1],
-        [1.75, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2.25, -3.25],
-        [2.25, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2.75, -1.25, 1, -1],
-        [1.25, 1.25, 1.25, 6.25, 1.25, 1.25, 1.25, 1.25, -0.25, 1, 1, 1],
-    ];
+    in property <[[KeyCap]]> rows;
+    // By the number of the light. See-through ones follow the rest.
+    in property <[color]> colors;
+    // Big, with letters on, and every key can be clicked.
+    in property <bool> clickable;
+    callback clicked(int);
     property <length> unit: (self.width - 24px) / 18.25;
 
     height: 6 * unit + 40px;
@@ -49,25 +51,44 @@ export component Keyboard inherits Rectangle {
         height: root.unit;
         width: root.width - 24px;
         alignment: start;
-        for w in row: key := Rectangle {
-            width: abs(w) * root.unit;
-            property <color> light: root.wave < 0 ? root.glow
+        for cap in row: key := Rectangle {
+            width: cap.width * root.unit;
+            property <color> own: root.colors[cap.light];
+            property <bool> painted: root.wave < 0 && self.own.alpha > 0;
+            property <color> light: painted ? self.own : root.wave < 0 ? root.glow
                 : hsv(mod(root.wave - self.x / root.width + 1, 1) * 360, 0.8, 1);
-            if w > 0: Rectangle {
+            if cap.label != "": Rectangle {
                 x: 1.5px;
                 y: 1.5px;
                 width: parent.width - 3px;
                 height: parent.height - 3px;
                 border-radius: 4px;
-                background: #0d0e12;
+                background: root.clickable && key.painted ? key.own.mix(#0d0e12, 0.28) : #0d0e12;
                 border-width: 1px;
                 border-color: key.light.with-alpha(0.25 + 0.6 * root.level);
 
-                Rectangle {
+                if !root.clickable: Rectangle {
                     width: min(parent.width * 0.42, 14px);
                     height: 3px;
                     border-radius: 1.5px;
                     background: key.light.with-alpha(0.25 + 0.75 * root.level);
+                }
+                if root.clickable: Clickable {
+                    border-radius: 4px;
+                    border-width: self.has-hover || self.has-focus ? 2px : 0px;
+                    border-color: #f2f4f8;
+                    label: cap.label;
+                    accessible-checkable: true;
+                    accessible-checked: key.painted;
+                    clicked => { root.clicked(cap.light); }
+
+                    Text {
+                        accessible-role: none; // the key says it
+                        text: cap.label;
+                        color: key.light;
+                        font-size: 12px;
+                        font-weight: 600;
+                    }
                 }
             }
         }

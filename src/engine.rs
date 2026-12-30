@@ -4,7 +4,7 @@ use crate::battery;
 use crate::commands;
 use crate::config::{Config, Lighting, Target};
 use crate::games::{self, Game, Process};
-use crate::hidpp::{self, Battery, Device, Effect, EqualizerInfo, Kind, Setting};
+use crate::hidpp::{self, Battery, Device, Effect, EqualizerInfo, KeyColors, Kind, Setting};
 use crate::mic::{self, OpenMic};
 use crate::originals::{self, Original, Originals};
 use crate::report;
@@ -49,6 +49,8 @@ pub struct GearInfo {
     pub polling_hz: Option<u16>,
     pub has_lighting: bool,
     pub has_patterns: bool,
+    pub has_key_lights: bool,
+    pub iso: bool,
     pub dpi_max: Option<u16>,
     pub brightness_max: u16,
     /// What the device is set to now.
@@ -102,6 +104,7 @@ struct Slot {
     changed: BTreeMap<Setting, Override<u16>>,
     changed_equalizer: Option<Override<Vec<i8>>>,
     lighting: Option<Lighting>,
+    keys: KeyColors,
     lighting_lost: bool,
     /// What to go back to, while we have changed it.
     original_lighting: Option<Vec<Vec<u8>>>,
@@ -125,6 +128,7 @@ impl Slot {
                 .collect(),
             changed_equalizer: original.equalizer.map(Override::new),
             lighting: None,
+            keys: KeyColors::new(),
             lighting_lost: false,
             original_lighting: original.lighting,
             mic: None,
@@ -201,7 +205,7 @@ impl Slot {
             }
         }
         result = result.and(self.apply_equalizer(target.equalizer.as_deref()));
-        result.and(self.apply_lighting(target.lighting))
+        result.and(self.apply_lighting(target.lighting, &target.keys))
     }
 
     /// Puts everything back before quitting. Sleeping wireless devices often miss
@@ -262,8 +266,8 @@ impl Slot {
         Ok(())
     }
 
-    fn apply_lighting(&mut self, want: Option<Lighting>) -> anyhow::Result<()> {
-        let up_to_date = self.lighting == want && !self.lighting_lost;
+    fn apply_lighting(&mut self, want: Option<Lighting>, keys: &KeyColors) -> anyhow::Result<()> {
+        let up_to_date = self.lighting == want && self.keys == *keys && !self.lighting_lost;
         if self.dev.zones.is_empty() || up_to_date {
             return Ok(());
         }
@@ -272,7 +276,7 @@ impl Slot {
                 if self.original_lighting.is_none() {
                     self.original_lighting = Some(self.dev.others_lighting());
                 }
-                self.dev.set_lighting(effect, color)?;
+                self.dev.set_lighting(effect, color, keys)?;
             }
             None => {
                 let original = self.original_lighting.as_deref().unwrap_or_default();
@@ -281,6 +285,7 @@ impl Slot {
             }
         }
         self.lighting = want;
+        self.keys.clone_from(keys);
         self.lighting_lost = false;
         Ok(())
     }
@@ -308,6 +313,8 @@ impl Slot {
             polling_hz: self.polling_hz,
             has_lighting: !self.dev.zones.is_empty(),
             has_patterns: self.dev.has_patterns(),
+            has_key_lights: !self.dev.key_lights.is_empty(),
+            iso: self.dev.iso,
             dpi_max: self.dev.dpi_steps.last().copied(),
             brightness_max: self.dev.brightness_max,
             values: self.values.clone(),
@@ -627,6 +634,7 @@ impl Engine {
                 && let Some((lighting, _)) = &signal
             {
                 target.lighting = Some(*lighting);
+                target.keys.clear();
             }
             target
         };
@@ -668,6 +676,7 @@ fn fade(slots: &mut [Slot], target: impl Fn(&Device) -> Target) {
     for slot in slots.iter_mut().filter(|s| s.online && !s.lighting_lost) {
         let mut target = target(&slot.dev);
         let to = std::mem::replace(&mut target.lighting, slot.lighting);
+        target.keys.clone_from(&slot.keys); // single keys change at the end
         if let (Some((Effect::Static, from)), Some((Effect::Static, to))) = (slot.lighting, to)
             && from != to
             && slot.apply(&target).is_ok()
@@ -680,7 +689,9 @@ fn fade(slots: &mut [Slot], target: impl Fn(&Device) -> Target) {
         let share = start.elapsed().as_secs_f32() / FADE.as_secs_f32();
         fading.retain_mut(|(slot, from, to)| {
             let color = blend(*from, *to, share);
-            slot.dev.set_lighting(Effect::Static, color).is_ok()
+            slot.dev
+                .set_lighting(Effect::Static, color, &slot.keys)
+                .is_ok()
         });
         std::thread::sleep(FADE_STEP);
     }

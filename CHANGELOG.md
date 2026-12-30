@@ -1,5 +1,13 @@
 # What's changed
 
+## Not released yet
+
+- Give single keys their own colour. Set a keyboard's lighting to Solid, press Colour
+  single keys on its page, then click keys or pick a group such as WASD. It's for
+  keyboards that light each key separately, like the G915
+- OpenRGB no longer paints over the keyboard the moment Loadout sets an effect, and
+  Loadout wakes the lights if OpenRGB left them asleep
+
 ## 0.6.0, 30 December 2026
 
 - Your keyboard can turn red while your mic is muted, and pulse orange when a battery

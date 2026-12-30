@@ -12,7 +12,6 @@ isn't here and should be, open an issue.
 
 ## Later
 
-- **Per-key lighting.** Light up only the keys a game uses.
 - **More languages.**
 
 ## Not planned

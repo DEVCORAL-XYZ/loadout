@@ -91,6 +91,8 @@ fn gear(name: &str, kind: Kind) -> GearInfo {
         polling_hz: None,
         has_lighting: !headset,
         has_patterns: !headset,
+        has_key_lights: !headset,
+        iso: true,
         dpi_max: None,
         brightness_max: 100,
         values: values.into_iter().collect(),
@@ -446,4 +448,35 @@ fn new_versions_are_only_mentioned_when_asked() {
     let offline = Err(anyhow::anyhow!("no network"));
     window.state.show_update(&window.app, offline);
     assert_eq!(window.app.get_update_error(), "Couldn't look: no network.");
+}
+
+#[test]
+fn single_keys_can_be_colored() {
+    let window = Window::open();
+    window.press(KEYBOARD);
+    window.press("Colour single keys");
+    let keys = || match window.profile().devices.get(KEYBOARD) {
+        Some(own) => own.keys.clone(),
+        None => KeyColors::new(),
+    };
+    window.press("Q");
+    let red = [0xFF, 0x2D, 0x55];
+    assert_eq!(keys(), [(17, red)].into());
+    window.press("Green");
+    window.press("WASD");
+    assert_eq!(keys().len(), 5);
+    assert_eq!(keys()[&23], [0x30, 0xE0, 0x7A]);
+    window.press("W"); // the same colour again takes it off
+    assert_eq!(keys().len(), 4);
+    window.press("Q");
+    assert_eq!(keys()[&17], [0x30, 0xE0, 0x7A]);
+    window.press("#"); // only European keyboards have it
+    window.press("Clear all");
+    assert!(keys().is_empty());
+    assert_eq!(window.profile().color, PROFILE_COLORS[0]);
+    window.press("Done");
+
+    window.press("Wave");
+    window.press("Colour single keys");
+    assert!(window.find("Q").is_none());
 }

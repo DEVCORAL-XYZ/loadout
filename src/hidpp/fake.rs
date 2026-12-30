@@ -183,3 +183,23 @@ pub fn full_headset() -> FakeDevice {
         .extend([(sidetone, 1, 0, 0), (eq, 3, 2, 1), (adc, 2, 1, 0)]);
     fake
 }
+
+/// Its keys 1 to 15 and its logo, 210, can each have a colour.
+pub fn full_keyboard() -> FakeDevice {
+    let mut fake = full_mouse();
+    let (name, keys) = (feature::NAME, feature::KEY_LIGHTS);
+    fake.replies.retain(|r| (r.0, r.1) != (name, 2));
+    fake.features.push(keys);
+    let mut second = vec![0, 1];
+    second.resize(16, 0);
+    second[2 + 98 / 8] = 1 << (98 % 8);
+    fake.replies.extend([
+        (name, 2, vec![], vec![0]),
+        (keys, 0, vec![0, 0], vec![0, 0, 0xFF, 0xFF]),
+        (keys, 0, vec![0, 1], second),
+        (keys, 0, vec![0, 2], vec![0, 2]),
+        (keys, 6, vec![], vec![]),
+        (keys, 7, vec![], vec![]),
+    ]);
+    fake
+}

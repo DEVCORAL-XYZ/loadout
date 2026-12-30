@@ -13,7 +13,7 @@
 pub mod fake;
 
 use anyhow::{Context, Result, anyhow, bail};
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::fs::{self, File, OpenOptions};
 use std::io::{Read, Write};
 use std::os::fd::AsRawFd;
@@ -53,7 +53,9 @@ mod feature {
     pub const ONBOARD_PROFILES: u16 = 0x8100;
     pub const SIDETONE: u16 = 0x8300;
     pub const EQUALIZER: u16 = 0x8310;
-    pub const ALL: [u16; 16] = [
+    pub const KEYBOARD_LAYOUT: u16 = 0x4540;
+    pub const KEY_LIGHTS: u16 = 0x8081;
+    pub const ALL: [u16; 18] = [
         ONBOARD_PROFILES,
         FIRMWARE,
         BRIGHTNESS,
@@ -70,6 +72,8 @@ mod feature {
         EXTENDED_REPORT_RATE,
         COLOR_LED,
         RGB_EFFECTS,
+        KEYBOARD_LAYOUT,
+        KEY_LIGHTS,
     ];
 }
 
@@ -186,12 +190,21 @@ pub struct EqualizerInfo {
     pub bands_hz: Vec<u16>,
 }
 
+/// Colours for single keys, by the number of their light.
+pub type KeyColors = BTreeMap<u8, [u8; 3]>;
+
 pub struct Device {
     pub path: PathBuf,
     pub name: String,
     pub kind: Kind,
     pub dpi_steps: Vec<u16>,
     pub zones: Vec<Zone>,
+    /// Every light that can have a colour of its own. Only for keyboards.
+    pub key_lights: Vec<u8>,
+    /// Whether it has the European shape, with a tall Enter.
+    pub iso: bool,
+    /// Whether single keys may still have colours from us.
+    painted: bool,
     pub brightness_max: u16,
     pub firmware: Option<String>,
     file: File,
@@ -246,6 +259,9 @@ impl Device {
             kind: Kind::Other,
             dpi_steps: vec![],
             zones: vec![],
+            key_lights: vec![],
+            iso: false,
+            painted: false,
             brightness_max: 100,
             firmware: None,
             file,
@@ -262,6 +278,10 @@ impl Device {
         dev.read_name()?;
         dev.dpi_steps = dev.read_dpi_steps().unwrap_or_default();
         dev.zones = dev.read_zones().unwrap_or_default();
+        if dev.kind == Kind::Keyboard {
+            dev.key_lights = dev.read_key_lights().unwrap_or_default();
+            dev.iso = dev.read_iso().unwrap_or_default();
+        }
         dev.firmware = dev.read_firmware().ok().flatten();
         if dev.kind == Kind::Headset && dev.firmware.as_deref() == Some(BAD_EQUALIZER) {
             dev.features.remove(&feature::EQUALIZER);
@@ -297,7 +317,13 @@ impl Device {
         let mut buf = [0u8; 64];
         while matches!(self.file.read(&mut buf), Ok(n) if n > 0) {} // drop stale input
 
-        let call = function << 4 | software_id();
+        let sets_effect = function == 1 && self.features.get(&feature::RGB_EFFECTS) == Some(&index);
+        let id = if sets_effect {
+            OPENRGB_ID
+        } else {
+            software_id()
+        };
+        let call = function << 4 | id;
         let mut msg = [0u8; LONG_LEN];
         msg[..4].copy_from_slice(&[LONG, 0xFF, index, call]);
         msg[4..4 + params.len()].copy_from_slice(params);
@@ -680,6 +706,25 @@ impl Device {
         Ok(zones)
     }
 
+    fn read_key_lights(&mut self) -> Result<Vec<u8>> {
+        const PAGE: usize = 14 * 8;
+        let mut lights = Vec::new();
+        for page in 0..3u8 {
+            let bits = &self.call(feature::KEY_LIGHTS, 0, &[0, page])?[2..];
+            let first = usize::from(page) * PAGE;
+            let on = (0..PAGE).filter(|i| bits[i / 8] >> (i % 8) & 1 != 0);
+            lights.extend(on.filter_map(|i| u8::try_from(first + i).ok()));
+        }
+        // 0 and 255 aren't lights.
+        lights.retain(|light| !matches!(light, 0 | 255));
+        Ok(lights)
+    }
+
+    /// Only the American layouts, 1 and 2, have a wide Enter.
+    fn read_iso(&mut self) -> Result<bool> {
+        Ok(self.call(feature::KEYBOARD_LAYOUT, 0, &[])?[0] > 2)
+    }
+
     /// Whether it has enough lights for waves and ripples.
     pub fn has_patterns(&self) -> bool {
         const PATTERNS: [u16; 4] = [0x04, 0x0B, 0x16, 0x17];
@@ -687,12 +732,18 @@ impl Device {
         effects.any(|(_, id)| PATTERNS.contains(id))
     }
 
-    /// Apply one effect to every zone, until the device loses power.
-    pub fn set_lighting(&mut self, effect: Effect, color: [u8; 3]) -> Result<()> {
+    /// Apply one effect to every zone, until the device loses power. Single keys can
+    /// differ from a plain colour.
+    pub fn set_lighting(&mut self, effect: Effect, color: [u8; 3], keys: &KeyColors) -> Result<()> {
         let rgb = self.has_rgb_effects();
         if rgb {
             // Set (1) full software control (3), leaving idle dimming to the device (5).
             self.call(feature::RGB_EFFECTS, 5, &[1, 3, 5])?;
+            // OpenRGB can leave the lights asleep, and then effects stay dark.
+            let power = self.call(feature::RGB_EFFECTS, 8, &[0]);
+            if power.is_ok_and(|r| r[1] == ASLEEP) {
+                self.call(feature::RGB_EFFECTS, 8, &[1, AWAKE])?;
+            }
         } else {
             self.call(feature::COLOR_LED, 8, &[1])?;
         }
@@ -711,6 +762,35 @@ impl Device {
                 self.call(feature::COLOR_LED, 3, &msg)?;
             }
         }
+        if effect == Effect::Static && (!keys.is_empty() || self.painted) {
+            let first_time = !std::mem::replace(&mut self.painted, true);
+            self.paint_keys(color, keys)?;
+            if first_time {
+                // Solaar found that it can miss the first one after taking control.
+                self.paint_keys(color, keys)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// The colours of single keys lie on top of everything else, so this sets them all.
+    fn paint_keys(&mut self, others: [u8; 3], keys: &KeyColors) -> Result<()> {
+        const AT_ONCE: usize = 13;
+        let mut by_color: BTreeMap<[u8; 3], Vec<u8>> = BTreeMap::new();
+        for light in &self.key_lights {
+            let color = keys.get(light).copied().unwrap_or(others);
+            by_color.entry(color).or_default().push(*light);
+        }
+        if by_color.is_empty() {
+            return Ok(());
+        }
+        for (color, lights) in by_color {
+            for some in lights.chunks(AT_ONCE) {
+                let msg = [&color[..], some].concat();
+                self.call(feature::KEY_LIGHTS, 6, &msg)?;
+            }
+        }
+        self.call(feature::KEY_LIGHTS, 7, &[0])?; // now show them
         Ok(())
     }
 
@@ -732,6 +812,7 @@ impl Device {
 
     /// Hand lighting back to the device, or to what `others_lighting` found.
     pub fn release_lighting(&mut self, others: &[Vec<u8>]) -> Result<()> {
+        self.painted = false;
         if !self.has_rgb_effects() {
             let in_control = !others.is_empty();
             self.call(feature::COLOR_LED, 8, &[in_control.into()])?;
@@ -752,11 +833,22 @@ impl Device {
     }
 }
 
+/// Power modes of the lights.
+const AWAKE: u8 = 1;
+const ASLEEP: u8 = 3;
+
 /// Tags our requests so replies to other HID++ programs are ignored. That includes a
 /// second `loadout`, so it's not the same for each. 0 is for events.
+///
+/// Left out: 1 is the kernel's, and 7, 14 and 15 are OpenRGB's.
 fn software_id() -> u8 {
-    (std::process::id() % 15) as u8 + 1
+    const FREE: [u8; 11] = [2, 3, 4, 5, 6, 8, 9, 10, 11, 12, 13];
+    FREE[std::process::id() as usize % FREE.len()]
 }
+
+/// OpenRGB 1.1 takes anyone else's reply about an effect for the keyboard going idle.
+/// It then dims it and paints its own colours again, so those requests carry its ID.
+const OPENRGB_ID: u8 = 7;
 
 fn is_dead(file: &File) -> bool {
     let mut pfd = libc::pollfd {
@@ -1013,7 +1105,9 @@ mod tests {
     fn effects_fall_back_to_what_the_device_has() {
         let (mut mouse, remote) = full_mouse().open();
         assert!(!mouse.has_patterns());
-        mouse.set_lighting(Effect::Ripple, [1, 2, 3]).unwrap();
+        mouse
+            .set_lighting(Effect::Ripple, [1, 2, 3], &KeyColors::new())
+            .unwrap();
         let calls = remote.calls.lock().unwrap();
         let (_, _, params) = calls.last().unwrap();
         // Light 0, its effect in slot 0, which is a solid color.
@@ -1025,7 +1119,9 @@ mod tests {
         let mut fake = full_mouse();
         fake.features.push(feature::RGB_EFFECTS);
         let (mut mouse, remote) = fake.open();
-        mouse.set_lighting(Effect::Static, [1, 2, 3]).unwrap();
+        mouse
+            .set_lighting(Effect::Static, [1, 2, 3], &KeyColors::new())
+            .unwrap();
         mouse.release_lighting(&[]).unwrap();
         assert_eq!(remote.count(feature::COLOR_LED, 3), 1);
         let calls = remote.calls.lock().unwrap();
@@ -1051,5 +1147,62 @@ mod tests {
         }
         let older_wave = (0x04, [0, 0, 0, 0, 0, 0, 0x88, 1, 100, 0x13]);
         assert_eq!(Effect::Wave.options([1, 2, 3])[1], older_wave);
+    }
+
+    #[test]
+    fn single_keys_get_their_colors() {
+        const KEYS: u16 = feature::KEY_LIGHTS;
+        let mut fake = super::fake::full_keyboard();
+        fake.features.push(feature::KEYBOARD_LAYOUT);
+        fake.replies
+            .push((feature::KEYBOARD_LAYOUT, 0, vec![], vec![3]));
+        let (mut keyboard, remote) = fake.open();
+        assert!(keyboard.iso);
+        let lights: Vec<u8> = (1..16).chain([112 + 98]).collect();
+        assert_eq!(keyboard.key_lights, lights);
+
+        let (blue, red) = ([0, 0, 255], [255, 0, 0]);
+        let none = KeyColors::new();
+        keyboard.set_lighting(Effect::Static, blue, &none).unwrap();
+        assert_eq!(remote.count(KEYS, 6), 0); // nothing special about it
+        // 200 isn't on this keyboard, as in a profile from someone else.
+        let keys = [(4, red), (200, red)].into();
+        keyboard.set_lighting(Effect::Static, blue, &keys).unwrap();
+        let last_frame = |sent: usize| -> Vec<Vec<u8>> {
+            let calls = remote.calls.lock().unwrap();
+            let paints = calls.iter().filter(|c| (c.0, c.1) == (KEYS, 6));
+            let paints: Vec<_> = paints.map(|c| c.2.clone()).collect();
+            paints[paints.len() - sent..].to_vec()
+        };
+        let sent = last_frame(3);
+        assert_eq!(sent[0][..5], [0, 0, 255, 1, 2]);
+        assert_eq!(sent[1][..6], [0, 0, 255, 15, 210, 0]);
+        assert_eq!(sent[2][..5], [255, 0, 0, 4, 0]);
+        // Afterwards the old colours have to be painted over.
+        keyboard.set_lighting(Effect::Static, blue, &none).unwrap();
+        assert!(last_frame(2).iter().all(|m| m[..3] == blue));
+    }
+
+    #[test]
+    fn sleeping_lights_are_woken() {
+        const RGB: u16 = feature::RGB_EFFECTS;
+        for (power, wakes) in [(ASLEEP, 1), (AWAKE, 0)] {
+            let mut fake = super::fake::full_keyboard();
+            fake.features.retain(|id| *id != feature::COLOR_LED);
+            fake.features.push(RGB);
+            fake.replies.extend([
+                (RGB, 0, vec![0xFF, 0xFF], vec![0, 0, 0]),
+                (RGB, 5, vec![], vec![]),
+                (RGB, 8, vec![0], vec![0, power]),
+                (RGB, 8, vec![1, AWAKE], vec![1, AWAKE]),
+            ]);
+            let (mut keyboard, remote) = fake.open();
+            keyboard
+                .set_lighting(Effect::Wave, [0; 3], &KeyColors::new())
+                .unwrap();
+            let calls = remote.calls.lock().unwrap();
+            let woken = calls.iter().filter(|c| (c.0, c.1, c.2[0]) == (RGB, 8, 1));
+            assert_eq!(woken.count(), wakes);
+        }
     }
 }
