@@ -21,6 +21,7 @@ goes back to how it was.
 
 - Sets mouse DPI and lighting for each game: solid, breathe, cycle, wave, ripple
   or off
+- Fades from one solid colour to the next as a game starts
 - Finds your Steam, Heroic (Epic, GOG, Amazon), Lutris, Flatpak and desktop games,
   and Minecraft. Anything else, just type the program's name
 - Lets each device have its own settings, like keyboard brightness, or the

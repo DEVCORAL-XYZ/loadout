@@ -234,6 +234,7 @@ export component App inherits Window {
     in-out property <int> selected: 0;
     in-out property <bool> auto-switch: true;
     in-out property <bool> battery-notices: true;
+    in-out property <bool> fade: true;
     in-out property <bool> start-on-login;
     in property <string> version;
     // What the gear can do, for a bug report. Empty until someone asks.
@@ -280,6 +281,7 @@ export component App inherits Window {
     callback use-now();
     callback set-auto(bool);
     callback set-battery-notices(bool);
+    callback set-fade(bool);
     callback set-start-on-login(bool);
     callback ask-for-access();
     callback make-report();
@@ -1012,7 +1014,7 @@ export component App inherits Window {
 
     if root.settings-open: Dialog {
         title: "Settings";
-        panel-height: 390px;
+        panel-height: 430px;
         closed => { root.settings-open = false; }
         init => { root.report = ""; }
 
@@ -1020,6 +1022,12 @@ export component App inherits Window {
             text: "Switch profiles when a game starts";
             checked <=> root.auto-switch;
             toggled => { root.set-auto(self.checked); }
+        }
+
+        SwitchRow {
+            text: "Fade from one colour to the next";
+            checked <=> root.fade;
+            toggled => { root.set-fade(self.checked); }
         }
 
         SwitchRow {

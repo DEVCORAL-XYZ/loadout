@@ -1,5 +1,10 @@
 # What's changed
 
+## Not released yet
+
+- Solid colours fade from one to the next when the profile changes, instead of
+  snapping. Mouse speed still changes straight away. You can turn it off in Settings
+
 ## 0.2.0, 30 December 2026
 
 - Copy a device report from Settings, ready to paste into a bug report. It says what

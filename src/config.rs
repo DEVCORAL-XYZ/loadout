@@ -67,6 +67,8 @@ pub struct Target {
 pub struct Config {
     pub auto_switch: bool,
     pub battery_notices: bool,
+    /// Blend from one colour to the next when the profile changes.
+    pub fade: bool,
     /// Width and height of the window when it was last closed.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub window: Option<(f32, f32)>,
@@ -90,6 +92,7 @@ impl Default for Config {
         Config {
             auto_switch: true,
             battery_notices: true,
+            fade: true,
             window: None,
             profiles: vec![desktop],
             manual: 0,

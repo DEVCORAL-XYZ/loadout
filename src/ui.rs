@@ -183,6 +183,7 @@ impl State {
         app.set_eq_levels(state.equalizer.clone().into());
         app.set_auto_switch(state.config.borrow().auto_switch);
         app.set_battery_notices(state.config.borrow().battery_notices);
+        app.set_fade(state.config.borrow().fade);
         app.set_start_on_login(autostart::is_on());
         app.set_profiles(state.profiles.clone().into());
         app.invoke_reset_name();
@@ -430,6 +431,11 @@ impl State {
 
     fn set_auto(&self, on: bool) {
         self.config.borrow_mut().auto_switch = on;
+        self.send_config();
+    }
+
+    fn set_fade(&self, on: bool) {
+        self.config.borrow_mut().fade = on;
         self.send_config();
     }
 
@@ -712,6 +718,7 @@ fn connect_callbacks(app: &App, state: &Rc<State>) {
     on!(on_set_battery_notices, |_app, state, on| {
         state.set_battery_notices(on);
     });
+    on!(on_set_fade, |_app, state, on| state.set_fade(on));
     on!(on_make_report, |app, state| state.copy_report(app));
     on!(on_ask_for_access, |app, state| {
         ask_for_access(app, state.engine.get().cloned());

@@ -334,17 +334,19 @@ fn settings_can_be_switched() {
     window.press("Settings");
     window.press("Switch profiles when a game starts");
     window.press("Tell me when a battery is low");
+    window.press("Fade from one colour to the next");
     let config = window.state.config.borrow();
     assert!(!config.auto_switch);
     assert!(!config.battery_notices);
+    assert!(!config.fade);
 }
 
 #[test]
 fn tab_stays_inside_an_open_dialog() {
     let window = Window::open();
     window.press("Settings");
-    for _ in 0..7 {
-        window.key(Key::Tab); // five controls, round the end, and back to the first
+    for _ in 0..8 {
+        window.key(Key::Tab); // six controls, round the end, and back to the first
     }
     window.key(Key::Return);
     assert_eq!(window.app.get_selected(), 1);

@@ -3,7 +3,7 @@
 use crate::battery;
 use crate::config::{Config, Lighting, Target};
 use crate::games::{self, Process};
-use crate::hidpp::{self, Battery, Device, EqualizerInfo, Kind, Setting};
+use crate::hidpp::{self, Battery, Device, Effect, EqualizerInfo, Kind, Setting};
 use crate::mic::OpenMic;
 use crate::originals::{self, Original, Originals};
 use crate::report;
@@ -18,6 +18,9 @@ const TICK: Duration = Duration::from_secs(2);
 const BATTERY_EVERY: Duration = Duration::from_secs(30);
 const RETRY_EVERY: Duration = Duration::from_secs(10);
 const RESTORE_ATTEMPTS: usize = 4;
+const FADE: Duration = Duration::from_millis(400);
+/// Leaves devices some time for everything else.
+const FADE_STEP: Duration = Duration::from_millis(20);
 
 /// Sent to the engine.
 pub enum Msg {
@@ -328,6 +331,7 @@ pub fn start(
         time_asleep: time_asleep(),
         battery_watch: battery::Watch::default(),
         originals: originals::load(),
+        active: 0,
     };
     (tx, std::thread::spawn(move || engine.run(publish)))
 }
@@ -353,6 +357,8 @@ struct Engine {
     time_asleep: Duration,
     battery_watch: battery::Watch,
     originals: Originals,
+    /// The profile used last time.
+    active: usize,
 }
 
 /// How long the computer has been asleep since it was turned on.
@@ -546,6 +552,9 @@ impl Engine {
     fn apply_profile(&mut self) -> Snapshot {
         let (active, game) = self.config.active(&self.processes);
         let game = game.map(|g| g.name.clone());
+        if std::mem::replace(&mut self.active, active) != active && self.config.fade {
+            fade(&mut self.slots, |name| self.config.target(active, name));
+        }
         let mut notice = self.save_error.clone();
         for slot in &mut self.slots {
             let target = self.config.target(active, &slot.dev.name);
@@ -570,6 +579,40 @@ impl Engine {
             locked: self.closed.values().any(|c| c.permission_denied),
         }
     }
+}
+
+/// Blends lights that go from one plain colour to another. Speed and sound change
+/// first, as those matter as soon as a game starts. Anything that goes wrong is left
+/// for `Slot::apply` to deal with.
+fn fade(slots: &mut [Slot], target: impl Fn(&str) -> Target) {
+    let mut fading = Vec::new();
+    for slot in slots.iter_mut().filter(|s| s.online && !s.lighting_lost) {
+        let mut target = target(&slot.dev.name);
+        let to = std::mem::replace(&mut target.lighting, slot.lighting);
+        if let (Some((Effect::Static, from)), Some((Effect::Static, to))) = (slot.lighting, to)
+            && from != to
+            && slot.apply(&target).is_ok()
+        {
+            fading.push((slot, from, to));
+        }
+    }
+    let start = Instant::now();
+    while !fading.is_empty() && start.elapsed() < FADE {
+        let share = start.elapsed().as_secs_f32() / FADE.as_secs_f32();
+        fading.retain_mut(|(slot, from, to)| {
+            let color = blend(*from, *to, share);
+            slot.dev.set_lighting(Effect::Static, color).is_ok()
+        });
+        std::thread::sleep(FADE_STEP);
+    }
+}
+
+/// `share` goes from 0 for `from` to 1 for `to`.
+fn blend(from: [u8; 3], to: [u8; 3], share: f32) -> [u8; 3] {
+    std::array::from_fn(|i| {
+        let (from, to) = (f32::from(from[i]), f32::from(to[i]));
+        (from + (to - from) * share).round() as u8
+    })
 }
 
 fn is_permission_denied(error: &anyhow::Error) -> bool {
@@ -642,6 +685,36 @@ mod tests {
         let writes = remote.count(0x2201, 3);
         slot.restore(); // nothing left to do
         assert_eq!(remote.count(0x2201, 3), writes);
+    }
+
+    #[test]
+    fn plain_colors_fade_into_each_other() {
+        let (dev, remote) = full_mouse().open();
+        let mut slots = [Slot::new(dev, Original::default())];
+        let mut target = Target {
+            lighting: Some(RED),
+            ..wants(&[(Setting::Dpi, 800)])
+        };
+        fade(&mut slots, |_| target.clone()); // from nothing, so there's no fade
+        assert_eq!(remote.count(0x8070, 3), 0);
+
+        slots[0].apply(&target).unwrap();
+        target.lighting = Some((Effect::Static, [0, 0, 255]));
+        target.values.insert(Setting::Dpi, 400);
+        fade(&mut slots, |_| target.clone());
+        slots[0].apply(&target).unwrap();
+        let calls = remote.calls.lock().unwrap();
+        let sent = |feature: u16| calls.iter().filter(move |c| (c.0, c.1) == (feature, 3));
+        let reds: Vec<u8> = sent(0x8070).map(|c| c.2[2]).collect();
+        assert!(
+            reds.len() > 5 && reds.is_sorted_by(|a, b| a >= b),
+            "{reds:?}"
+        );
+        assert_eq!(sent(0x8070).next_back().unwrap().2[2..5], [0, 0, 255]);
+        // The new speed doesn't wait for the lights.
+        let speed = calls.iter().rposition(|c| (c.0, c.1) == (0x2201, 3));
+        let first_blend = calls.iter().rposition(|c| c.0 == 0x8070 && c.2[2] > 200);
+        assert!(speed < first_blend);
     }
 
     #[test]
@@ -751,6 +824,7 @@ mod tests {
             time_asleep: time_asleep(),
             battery_watch: battery::Watch::default(),
             originals: Originals::new(),
+            active: 0,
         };
         let (reports, seen) = channel();
         events.send(Msg::Changed("/fake".into())).unwrap(); // wakes it up
