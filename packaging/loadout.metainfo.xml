@@ -49,6 +49,10 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.9.0" date="2026-12-30">
+      <description><p>Loadout speaks German, French, Spanish and Brazilian Portuguese.</p></description>
+      <url>https://github.com/DEVCORAL-XYZ/loadout/releases/tag/v0.9.0</url>
+    </release>
     <release version="0.8.0" date="2026-12-30">
       <description><p>Loadout has the last word over OpenRGB and other lighting apps.</p></description>
       <url>https://github.com/DEVCORAL-XYZ/loadout/releases/tag/v0.8.0</url>

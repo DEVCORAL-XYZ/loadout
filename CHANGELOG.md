@@ -1,6 +1,6 @@
 # What's changed
 
-## Not released yet
+## 0.9.0, 30 December 2026
 
 - Loadout speaks German, French, Spanish and Brazilian Portuguese, going by your
   desktop's language. Claude translated them and no native speaker has checked them yet,
